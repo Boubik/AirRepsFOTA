@@ -99,6 +99,14 @@ The tool reads only the fixed 4 KiB range 0x14000–0x14fff on each side of the 
 
 Keep the binaries private; do not upload device-specific flash contents to GitHub or issue reports. Report timing, hashes and verification flags only. This is a small partial backup, not a complete or restorable firmware image. The tool implements no restore or flash update commands. No read is retried after failure.
 
+## Resumable range pilot (v0.9 development)
+
+```sh
+python range_backup.py --address YOUR_DEVICE_ID --reference backups/identity-sector-01 --out backups/range-pilot-01 --limit-blocks 2
+```
+
+The identity-sector backup succeeded on both sides of the tested .23 pair. This new pilot reads only 0x15000–0x24fff (64 KiB per side), the beginning of a destination section in both analyzed packages. It reads 4 KiB blocks twice on each side, compares complete data, checks role/version and matches live identity-page hashes to the prior local reference. Verified blocks are saved individually with SHA-256 manifests. Repeat the same command to resume, or omit --limit-blocks to finish all 16 blocks. Existing checkpoints are revalidated on disk, not reread from hardware; resumed data is not an atomic snapshot. Do not run concurrent backups. Incomplete .partial-* directories are not checkpoints. Keep all backups private. The pilot is not a full backup or a restore mechanism, and no write or update operations are implemented.
+
 ## Tests
 
 ```sh
@@ -122,7 +130,9 @@ The public suite includes simulated BLE responses and a replay of the successful
 - [x] Fixed-page Partner relay implementation and simulated tests
 - [x] Verify fixed-page Partner read on hardware
 - [x] Bounded identity-sector backup implementation and offline tests
-- [ ] Verify multi-page backup on hardware
+- [x] Verify multi-page backup on hardware (both identity sectors, roles swapped between sessions)
+- [x] Resumable bounded range pilot implementation
+- [ ] Verify pilot range backup on hardware
 - [ ] Read-only backup and verification of both units
 - [ ] Offline simulation of the documented TWS update process
 - [ ] Real FOTA only after the above gates have been verified

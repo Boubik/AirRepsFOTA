@@ -20,15 +20,18 @@ NAMES = ('build', 'identity', 'identity_partner', 'version', 'version_partner')
 ACK = bytes.fromhex('055b0300010d00')
 
 
-def request(address, partner):
-    require(address in ADDRESSES, 'Address outside identity sector')
+PILOT_ADDRESSES = tuple(range(0x15000, 0x25000, PAGE))
+
+
+def request(address, partner, *, pilot=False):
+    require(address in (PILOT_ADDRESSES if pilot else ADDRESSES), 'Address outside allowed range')
     inner = struct.pack('<BBHHBBI', 5, 0x5a, 8, 0x0403, 0, 1, address)
     return (b'\x05\x5a' + struct.pack('<H', len(inner)+4) +
             b'\x01\x0d\x05\x07' + inner) if partner else inner
 
 
-def decode(frame, address, partner):
-    require(address in ADDRESSES, 'Address outside identity sector')
+def decode(frame, address, partner, *, pilot=False):
+    require(address in (PILOT_ADDRESSES if pilot else ADDRESSES), 'Address outside allowed range')
     require(len(frame) >= 6 and len(frame) == 4 + int.from_bytes(frame[2:4], 'little'),
             'Invalid frame length')
     if partner:
@@ -57,7 +60,9 @@ async def identities(client, timeout):
     return sides, versions
 
 
-async def read_pass(client, timeout, partner):
+async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False):
+    require(0 < len(addresses) <= 16 and all(a in (PILOT_ADDRESSES if pilot else ADDRESSES) for a in addresses), 'Invalid read block')
+    require(tuple(addresses) == tuple(range(addresses[0], addresses[0]+len(addresses)*PAGE, PAGE)), 'Noncontiguous read block')
     service = client.services.get_service(SERVICE)
     require(service is not None, 'Missing RACE service')
     rx, tx = service.get_characteristic(RX), service.get_characteristic(TX)
@@ -90,14 +95,14 @@ async def read_pass(client, timeout, partner):
                 require(ack, 'Missing relay ACK')
             else:
                 require(cid == b'\x03\x04', 'Unexpected relay reply')
-            return decode(frame, address, partner)
+            return decode(frame, address, partner, pilot=pilot)
 
     await asyncio.wait_for(client.start_notify(rx, notify), timeout)
     try:
         pages = []
-        for address in ADDRESSES:
+        for address in addresses:
             require(client.is_connected, 'Disconnected before page read')
-            await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner), response=True), timeout)
+            await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot), response=True), timeout)
             pages.append(await asyncio.wait_for(receive(address), timeout))
         return b''.join(pages)
     finally:
