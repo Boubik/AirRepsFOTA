@@ -1,0 +1,52 @@
+import unittest
+from airreps_fota import (decode_tws, matches_query, session, QUERIES, TWS_SEQUENCE, relay_query, TWS_DIRECT)
+from test_v03 import FakeClient
+
+def hx(s): return bytes.fromhex(s)
+IDENTITY_R=hx('055D3700091C0001FF311F06F901A50019040E533530355F636320756C7472610000000000000041423135363241455F454E432B5F520000000000')
+IDENTITY_L=IDENTITY_R.replace(b'ENC+_R',b'ENC+_L')
+PART=hx('055D1A00001C0002FF00000040240000B01B00FF010000601A0000C00900')
+VERSION=hx('055D1200071C0001FF0C33312E362E3530352E313635')
+STATE=hx('055D0700041C0001FFFFFF')
+ACK=hx('055B0300010D00')
+def wrap(data): return b'\x05\x5d'+(len(data)+4).to_bytes(2,'little')+b'\x01\x0d\x05\x07'+data
+class TraceTests(unittest.TestCase):
+    def test_direct(self):
+        self.assertEqual(decode_tws('identity',IDENTITY_R)['side'],'right')
+        self.assertEqual(decode_tws('version',VERSION)['version'],'31.6.505.165')
+        self.assertEqual(decode_tws('state',STATE)['state_hex'],'ffff')
+        self.assertEqual(len(decode_tws('tws_partition',PART)['records']),2)
+    def test_relay(self):
+        self.assertEqual(QUERIES['version_partner'].hex(),'055a0c00010d0507055a0400071c01ff')
+        self.assertFalse(matches_query('version_partner',ACK))
+        self.assertTrue(matches_query('version_partner',wrap(VERSION)))
+        self.assertFalse(matches_query('version_partner',wrap(STATE)))
+        self.assertEqual(decode_tws('identity_partner',wrap(IDENTITY_L))['side'],'left')
+    def test_legacy_notification(self):
+        from airreps_fota import decode_query
+        data=hx('055d0400001c0000')
+        self.assertTrue(matches_query('partition',data))
+        self.assertEqual(decode_query('partition',data)['status'],'unknown response layout')
+    def test_reject(self):
+        for name,data in [('identity',IDENTITY_R[:-1]),('identity',IDENTITY_R.replace(b'S505',b'S506')),('tws_partition',hx('055d0400001c0000')),('version_partner',ACK),('state',STATE[:6]+b'\x01'+STATE[7:])]:
+            with self.subTest(name=name),self.assertRaises(ValueError): decode_tws(name,data)
+        with self.assertRaises(ValueError): relay_query(hx('055a0200021c'))
+        with self.assertRaises(ValueError): matches_query('state_partner',hx('055b0300010d01'))
+class TWSClient(FakeClient):
+    def __init__(self,same_side=False):
+        super().__init__()
+        for k,data in [('identity',IDENTITY_R),('version',VERSION),('tws_partition',PART),('state',STATE)]:
+            self.replies[QUERIES[k]]=data
+            self.replies[QUERIES[k+'_partner']]=ACK+wrap(IDENTITY_L if k=='identity' and not same_side else data)
+class SessionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_whole_trace(self):
+        c=TWSClient(); result=await session(c,TWS_SEQUENCE,.1)
+        self.assertEqual(list(result),list(TWS_SEQUENCE)); self.assertEqual(result['identity_partner']['side'],'left')
+        self.assertEqual(c.writes,[QUERIES[k] for k in TWS_SEQUENCE]); self.assertTrue(c.stopped)
+    async def test_same_side_stops(self):
+        c=TWSClient(True); result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('error',result['identity_partner']); self.assertEqual(len(c.writes),3)
+    async def test_missing_relay_reply_stops(self):
+        c=TWSClient(); c.replies[QUERIES['identity_partner']]=ACK
+        result=await session(c,TWS_SEQUENCE,.01)
+        self.assertIn('error',result['identity_partner']); self.assertEqual(len(c.writes),3)
