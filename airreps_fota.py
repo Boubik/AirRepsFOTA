@@ -193,7 +193,7 @@ def decode_tws(name, frame):
         frame=frame[8:]
     require(len(frame)>=8 and frame[:2]==b'\x05\x5d' and frame[4:6]==TWS_DIRECT[key][4:6] and len(frame)==4+int.from_bytes(frame[2:4],'little'),'Invalid inner TWS notification')
     payload=frame[6:]
-    require(payload[0]==0,'TWS query returned nonzero status')
+    require(payload[0]==0,f'TWS query returned nonzero status: 0x{payload[0]:02x}')
     r=dict(hex=outer.hex(),inner_hex=frame.hex(),role='partner' if partner else 'agent',return_code=payload[0])
     if key=='identity':
         require(payload[1:3]==b'\x01\xff','Unexpected identity selector')
@@ -228,7 +228,7 @@ def matches_query(name,frame):
     if name.endswith('_partner'):
         # Relay acknowledgement is not the inner reply. A nonzero ACK is fatal.
         if frame[1]==0x5b:
-            require(frame[6:]==b'\0','Relay acknowledgement rejected or malformed')
+            require(frame[6:]==b'\0', f'Relay acknowledgement rejected or malformed (payload length={len(frame)-6}, status={frame[6]:#04x})' if len(frame)>6 else 'Empty relay acknowledgement')
             return False
         require(frame[1]==0x5d and frame[6:8]==b'\x05\x07' and len(frame)>=14,'Unexpected relay notification')
         return frame[12:14]==TWS_DIRECT[name.removesuffix('_partner')][4:6]
@@ -254,7 +254,7 @@ async def session(client, names, reply_timeout):
     try:
         for name in names:
             command=QUERIES[name] # fixed read-only allowlist, no arbitrary packets
-            require(client.is_connected,'Disconnected before query')
+            if not client.is_connected: raise ConnectionError(f'Disconnected before diagnostic {name}')
             log.info('Sending %s diagnostic query: %s',name,command.hex())
             await asyncio.wait_for(client.write_gatt_char(tx,command,response=True),timeout=reply_timeout)
             async def receive():
@@ -267,6 +267,7 @@ async def session(client, names, reply_timeout):
                 if name=='identity_partner':
                     require(results['identity']['side'] != results[name]['side'],'Agent and partner report same side')
             except (TimeoutError,ValueError) as exc:
+                log.warning('Diagnostic %s failed: %s: %s', name, type(exc).__name__, str(exc) or 'no reply before deadline')
                 if name=='build': raise RuntimeError(f'Build reply failed: {type(exc).__name__}: {exc}') from exc
                 results[name]={'error':f'{type(exc).__name__}: {exc}'}
                 break  # no more commands after an ambiguous response

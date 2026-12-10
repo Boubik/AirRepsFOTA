@@ -135,6 +135,12 @@ The next 16 extended blocks were verified on hardware (32/501 total). Scoped GAT
 
 Guarded backup defaults to three scan/connect attempts per session (`--connect-attempts 3`) and three extra sessions after classified transport failures (`--reconnects 3`). These are separate limits, not three attempts total. Validation and disk failures are still fatal. Guarded backup requires POSIX file locking and is explicitly unsupported on Windows; the POSIX-only lock test is skipped there, while other offline tests still run.
 
+## Troubleshooting identity failures (v0.13 development)
+
+A connected BLE link does not guarantee both earbuds are awake or that their TWS relay is ready. For a longer read, try both fully charged earbuds outside the case, connected to the Mac as audio devices, with other phones disconnected. An open case worked in earlier hardware tests but is not required by the read protocol; power behavior is not verified. Charge the empty case separately if needed. The exact cause of the latest identity failure is not yet known.
+
+The backup now identifies the failed diagnostic query and reports validation errors and observed status codes even without verbose logging. A protocol or identity validation failure remains fatal; only classified timeouts/disconnections can trigger a bounded read-only reconnect. To investigate without reading any flash, run `python airreps_fota.py probe --address YOUR_DEVICE_ID --tws --attempts 3 --debug`. Redact raw identity metadata and device identifiers before sharing debug logs. No update operations are implemented.
+
 ## Tests
 
 ```sh

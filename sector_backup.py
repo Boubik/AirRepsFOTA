@@ -61,10 +61,15 @@ def decode(frame, address, partner, *, pilot=False, extended=False):
 
 async def identities(client, timeout):
     result = await session(client, NAMES, timeout)
-    if any(r.get('error', '').startswith('TimeoutError:') for r in result.values()):
-        raise TimeoutError('Identity/version query timed out')
-    require(set(result) == set(NAMES) and not any('error' in r for r in result.values()),
-            'Incomplete identity/version diagnostics')
+    for name in NAMES:
+        if name not in result:
+            raise ValueError(f'Identity/version diagnostics missing query: {name}')
+        error = result[name].get('error')
+        if error:
+            if error.startswith('TimeoutError:'):
+                raise TimeoutError(f'Diagnostic {name}: reply timed out')
+            raise ValueError(f'Diagnostic {name}: {error}')
+    require(set(result) == set(NAMES), 'Unexpected identity/version diagnostic entries')
     sides = tuple(result[k]['side'] for k in ('identity', 'identity_partner'))
     versions = tuple(result[k]['version'] for k in ('version', 'version_partner'))
     require(set(sides) == {'left', 'right'}, 'Distinct sides required')
