@@ -155,6 +155,21 @@ python guarded_backup.py --address YOUR_DEVICE_ID --reference backups/identity-s
 
 This reads only the previously verified identity pages plus diagnostics, not the extended backup ranges. Compare both earbuds in an open case with both outside the case, keeping the audio connection to the Mac and other phones disconnected. Change one condition at a time; allow the buds to reconnect before testing. No case or battery telemetry is inferred. A passing result is valid only for the observed session, not for a firmware update. All write/update operations remain disabled.
 
+## Physical arrangement and same-link readiness retry (v0.15 development)
+
+One controlled series on the tested S505 .23 pair yielded these results:
+
+| Arrangement | Observed outcome |
+| --- | --- |
+| Both buds in open, unplugged case | Readiness passed after initial discovery timeout |
+| Both buds outside case | Partner relay rejected with 0xff; subsequent scans failed |
+| Both buds worn | Device not found; test interrupted |
+| Both buds in open, charging case | Four BLE connections, four Partner relay rejections |
+
+For now, prefer both buds in the open, unplugged case and recharge between backup sessions. This small experiment does not establish causation, a universal rule for other devices, or an approved FOTA power configuration.
+
+On an exact 0xff rejection during the initial read-only readiness check, the guarded backup now retains the BLE connection for up to three readiness attempts (3s and 6s delays), each restarting the identity check. If the notification cleanup failed, the retry permission is revoked. Other errors are not retried on the same link. The second stability check must succeed without a same-link retry; a classified failure may use the existing bounded fresh-session policy. A readiness pass is not a promise of stable transfer, and no firmware write commands are enabled. Check-only mode reports that no new blocks will be saved and returns the number of initial readiness attempts.
+
 ## Tests
 
 ```sh

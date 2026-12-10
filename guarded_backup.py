@@ -72,13 +72,27 @@ def recoverable(exc):
 async def readiness(client, timeout, refs):
     logging.info('Waiting 2s for TWS link to settle')
     await asyncio.sleep(2)
-    first = await bind(client, timeout, refs)
+    # A definitive NACK on the initial read-only identity query is the only
+    # reason to retry on the same connection. Never reuse a timed-out request.
+    for attempt in range(1, 4):
+        logging.info('TWS readiness attempt %d/3', attempt)
+        try:
+            first = await bind(client, timeout, refs)
+            break
+        except RelayReadinessError:
+            if not client.is_connected:
+                raise ConnectionError('BLE disconnected during TWS readiness')
+            if attempt == 3:
+                raise
+            delay = 3 * attempt
+            logging.warning('Partner rejected read-only identity (0xff); keeping BLE connected, retrying in %ds', delay)
+            await asyncio.sleep(delay)
     logging.info('Both sides verified; checking stability again in 2s')
     await asyncio.sleep(2)
     require(await bind(client, timeout, refs) == first, 'Roles changed during readiness check')
     logging.info('TWS ready: Agent=%s, Partner=%s; both identity pages match', *first[0])
     return dict(agent=first[0][0], partner=first[0][1], version=first[1][0],
-                readiness_verified=True, flash_allowed=False)
+                readiness_verified=True, readiness_attempts=attempt, flash_allowed=False)
 
 
 async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3, check_only=False):
@@ -87,7 +101,10 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
     started = time.monotonic()
     baseline = progress(root, refs, extended=extended)
     target = min(len(blocks), baseline + limit)
-    logging.info('Local checkpoints: %d/%d; session target: %d/%d', baseline, len(blocks), target, len(blocks))
+    if check_only:
+        logging.info('Local checkpoints: %d/%d; readiness check only (no new blocks)', baseline, len(blocks))
+    else:
+        logging.info('Local checkpoints: %d/%d; session target: %d/%d', baseline, len(blocks), target, len(blocks))
     failures = 0
     while True:
         done = progress(root, refs, extended=extended)
@@ -139,7 +156,7 @@ def main():
         require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10 and 1<=a.connect_attempts<=5,'Invalid limits')
         refs=reference(a.reference)
         with guard(a.out):
-            logging.info('Battery/lid/charging telemetry unavailable: check manually. Keep Mac awake and buds connected. Read-only.')
+            logging.info('Battery/lid/charging telemetry unavailable: check manually. For tested S505, try both buds in open, unplugged case; keep Mac awake. Read-only.')
             result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only))
         print(json.dumps(result,indent=2))
     except KeyboardInterrupt:

@@ -281,7 +281,16 @@ async def session(client, names, reply_timeout):
                 break  # no more commands after an ambiguous response
     finally:
         if client.is_connected:
-            with suppress(Exception): await asyncio.wait_for(client.stop_notify(rx),timeout=5)
+            try:
+                await asyncio.wait_for(client.stop_notify(rx), timeout=5)
+            except Exception:
+                # Do not reuse a notification subscription after a failed cleanup.
+                # In particular, remove the exact-NACK retry permission while
+                # retaining the original protocol error and all other results.
+                for result in results.values():
+                    if result.pop('relay_rejected_ff', False):
+                        result['error'] += '; notification cleanup failed; stop'
+                log.warning('Diagnostic notification cleanup failed')
     return results
 
 
