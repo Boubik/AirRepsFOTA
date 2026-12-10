@@ -1,6 +1,6 @@
 import unittest
-from sector_backup import ADDRESSES, PAGE, request, read_pass, ACK
-from test_sector_backup import fake, frame
+from airreps.sector_backup import ADDRESSES, PAGE, request, read_pass, ACK
+from tests.test_sector_backup import fake, frame
 
 
 class MultiReplyTests(unittest.IsolatedAsyncioTestCase):

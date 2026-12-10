@@ -1,6 +1,6 @@
 import unittest
-from airreps_fota import (decode_tws, matches_query, session, QUERIES, TWS_SEQUENCE, relay_query, TWS_DIRECT)
-from test_v03 import FakeClient
+from airreps.airreps_fota import (decode_tws, matches_query, session, QUERIES, TWS_SEQUENCE, relay_query, TWS_DIRECT)
+from tests.test_v03 import FakeClient
 
 def hx(s): return bytes.fromhex(s)
 IDENTITY_R=hx('055D3700091C0001FF311F06F901A50019040E533530355F636320756C7472610000000000000041423135363241455F454E432B5F520000000000')
@@ -23,7 +23,7 @@ class TraceTests(unittest.TestCase):
         self.assertFalse(matches_query('version_partner',wrap(STATE)))
         self.assertEqual(decode_tws('identity_partner',wrap(IDENTITY_L))['side'],'left')
     def test_legacy_notification(self):
-        from airreps_fota import decode_query
+        from airreps.airreps_fota import decode_query
         data=hx('055d0400001c0000')
         self.assertTrue(matches_query('partition',data))
         self.assertEqual(decode_query('partition',data)['status'],'unknown response layout')

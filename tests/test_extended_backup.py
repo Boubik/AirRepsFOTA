@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from airreps_fota import inspect
-from range_backup import BLOCKS, TARGET_BLOCKS, reference, run, save_block, SIZE, check_block
-from sector_backup import PAGE, request, read_pass, capture, save
-from test_sector_backup import fake, frame, ACK
+from airreps.airreps_fota import inspect
+from airreps.range_backup import BLOCKS, TARGET_BLOCKS, reference, run, save_block, SIZE, check_block
+from airreps.sector_backup import PAGE, request, read_pass, capture, save
+from tests.test_sector_backup import fake, frame, ACK
 
 
 class ExtendedTests(unittest.IsolatedAsyncioTestCase):

@@ -85,3 +85,18 @@ python guarded_backup.py --address YOUR_DEVICE_ID --reference backups/identity-s
 ```
 
 Start with a small batch before requesting the remaining blocks. Full-range fast backup is not yet hardware verified; the benchmark covered the identity sector only. Firmware writes remain disabled.
+
+
+## Default fast backup and large benchmark (0.21.0)
+
+The guarded backup now defaults to 4 KiB reads. The first new block in every session is cross-checked with a 256-byte pass on both sides; later blocks still require two matching reads and identity checks. `--no-fast-read` explicitly selects the old 256-byte path. `--fast-read` remains accepted. Check-only does not use fast reads. Existing checkpoints need no migration. Full-range fast backup has not yet been verified on hardware.
+
+After stopping the backup, test larger requests:
+
+```sh
+python read_benchmark.py --address YOUR_DEVICE_ID --reference backups/identity-sector-01 --out backups/range-pilot-01 --pages 32 64 128
+```
+
+With any request size above 16 pages, the tool uses the fixed 32 KiB pilot window 0x15000–0x1cfff and validates all eight existing checkpoints before connecting. It includes a 16-page (4 KiB) baseline and tests 32/64/128 pages (8/16/32 KiB), twice on each side against the same local data. All requested pages must arrive in order and match the reference. Larger sizes are NOT enabled in normal backup. Failure stops the benchmark and reports completed measurements; it does not rewrite checkpoints or retry a malformed response. Use a smaller size in a fresh run if needed. A 32 KiB cap is a conservative research limit, not a confirmed hardware maximum. The old identity-sector benchmark still works with --pages 2 4 8 16.
+
+The implementation now lives under `airreps/`, tests under `tests/`. Existing root scripts remain compatible entry points; `python -m airreps.guarded_backup` is equivalent. Backup paths remain relative to the working directory.

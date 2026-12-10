@@ -4,6 +4,7 @@ The public repository began at 0.4.0. Earlier 0.1.0–0.3.0 prototypes were loca
 
 | Version | Original commit | Summary |
 | --- | --- | --- |
+| 0.20.0 | [`6a0eff0`](https://github.com/Boubik/AirRepsFOTA/tree/6a0eff06dd6aa8e3d9fadd1e66c8fab97004e083) | Verified identity-sector benchmark and opt-in fast backup. |
 | 0.19.0 | [`0f3ec7d`](https://github.com/Boubik/AirRepsFOTA/tree/0f3ec7d6c92d4551b3a2077c348d56f73bb909b3) | Sequential multi-page benchmark replies. |
 | 0.18.0 | [`53179d4`](https://github.com/Boubik/AirRepsFOTA/tree/53179d428470ee5e4b49d01ac172ce2b6c6a2795) | Multi-page benchmark and connection optimization. |
 | 0.17.0 | [`97df05f`](https://github.com/Boubik/AirRepsFOTA/tree/97df05f1e5286fee3c0827fb26745149b1a92fda) | Documentation and targeted scan. |
@@ -21,7 +22,7 @@ The public repository began at 0.4.0. Earlier 0.1.0–0.3.0 prototypes were loca
 | 0.5.0 | [`20ed166`](https://github.com/Boubik/AirRepsFOTA/tree/20ed16619027494a8ca352d05c8b4c1ca193f724) | Offline TWS preflight: re-decode recorded replies, verify package/side mapping and candidate partition capacity and overlap. |
 | 0.4.0 | [`d4ab2e3`](https://github.com/Boubik/AirRepsFOTA/tree/d4ab2e3dc665336d482c44fe1abce14fff0d0906) | First public snapshot: strict package parser, native BLE diagnostics, verified direct and relayed S505 identity/version/partition/state queries. |
 
-Current development version: 0.20.0 (see the root VERSION file and changelog).
+Current development version: 0.21.0 (see the root VERSION file and changelog).
 
 ## Historical tags
 

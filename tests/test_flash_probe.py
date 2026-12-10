@@ -2,10 +2,10 @@ import struct
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from airreps_fota import QUERIES
-from flash_probe import ADDRESS, READ_REQUEST, decode_page, identity_page, verify
-from test_hardware_trace import RESPONSES
-from test_v03 import FakeClient
+from airreps.airreps_fota import QUERIES
+from airreps.flash_probe import ADDRESS, READ_REQUEST, decode_page, identity_page, verify
+from tests.test_hardware_trace import RESPONSES
+from tests.test_v03 import FakeClient
 
 
 def page(side=b'R'):
@@ -71,6 +71,6 @@ class FlashProbeTests(unittest.IsolatedAsyncioTestCase):
     async def test_repeat_mismatch(self):
         c = client()
         changed = page()[:-1]+b'\xff'
-        with patch('flash_probe.read_page', new=AsyncMock(side_effect=[page(), changed])):
+        with patch('airreps.flash_probe.read_page', new=AsyncMock(side_effect=[page(), changed])):
             with self.assertRaisesRegex(ValueError, 'reads differ'):
                 await verify(c, .5)

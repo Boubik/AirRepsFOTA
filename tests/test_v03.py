@@ -7,7 +7,7 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from airreps_fota import (inspect, pair, compare, decode_query, probe, session,
+from airreps.airreps_fota import (inspect, pair, compare, decode_query, probe, session,
                           SERVICE, RX, TX, BUILD_QUERY, SDK_QUERY, PARTITION_QUERY)
 
 def frame(command,payload=b''):
@@ -92,7 +92,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             @staticmethod
             async def discover(**kw): return [types.SimpleNamespace(address='abc',name='cc ultra')]
         module=types.SimpleNamespace(BleakClient=Conn,BleakScanner=Scan)
-        with patch.dict(sys.modules,{'bleak':module}),patch('airreps_fota.asyncio.sleep',new=unittest.mock.AsyncMock()):
+        with patch.dict(sys.modules,{'bleak':module}),patch('airreps.airreps_fota.asyncio.sleep',new=unittest.mock.AsyncMock()):
             r=await probe('abc',attempts=2)
         self.assertNotIn('services',calls[0]); self.assertEqual(calls[1]['services'],[SERVICE])
         self.assertEqual(c.writes,[BUILD_QUERY]); self.assertFalse(r['flash_allowed'])

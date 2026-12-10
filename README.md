@@ -2,7 +2,7 @@
 
 **Experimental native BLE diagnostics and read-only firmware backup for Airoha TWS earbuds.**
 
-Current development preview: **0.20.0** · [Changelog](CHANGELOG.md) · [Version history](docs/VERSIONS.md)
+Current development preview: **0.21.0** · [Changelog](CHANGELOG.md) · [Version history](docs/VERSIONS.md)
 
 > Not a firmware updater yet. No erase, flash programming, FOTA start/commit, reboot or recovery commands are implemented. Use only on your own devices. A verified backup does not establish a working restore path.
 
@@ -35,7 +35,8 @@ Keep the earbuds charged, paired as an audio device and close to the computer. F
 | Firmware package inspection and offline preflight | Offline tested |
 | Battery role-0 query | Experimental, not hardware verified |
 | Multi-page read benchmark | Hardware verified on identity sector, 256 B–4 KiB |
-| Fast backup | Opt-in, full-range hardware verification pending |
+| Fast backup | Default 4 KiB, full-range hardware verification pending |
+| Large benchmark (8–32 KiB) | Offline tested; hardware pending |
 | Audio keepalive | Opt-in macOS experiment |
 | TWS FOTA and recovery | Not implemented |
 
@@ -46,6 +47,14 @@ Keep the earbuds charged, paired as an audio device and close to the computer. F
 - [Roadmap](docs/ROADMAP.md) — remaining research and safety gates.
 - [Changelog](CHANGELOG.md) and [version index](docs/VERSIONS.md) — development history.
 - [Historical development notes (through 0.16)](docs/DEVELOPMENT_HISTORY.md) — earlier detailed notes; superseded by current usage.
+
+## Repository layout
+
+- `airreps/`: implementation package (diagnostics, backup, parsing, transport, telemetry and benchmarks).
+- `tests/`: all regression tests and simulated hardware responses.
+- `docs/`: usage, protocol, roadmap and version history.
+- `tools/`: maintenance utilities.
+- Root Python scripts are small compatibility entry points; existing commands still work. Alternatively use `python -m airreps.guarded_backup` or `python -m airreps.read_benchmark`.
 
 ## Tests
 

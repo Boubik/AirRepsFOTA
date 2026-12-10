@@ -2,10 +2,10 @@ import struct
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from airreps_fota import QUERIES
-from flash_probe import READ_REQUEST, ADDRESS
-from partner_probe import ACK, PARTNER_REQUEST, decode_partner_page, verify_pair
-from test_flash_probe import page, reply, client
+from airreps.airreps_fota import QUERIES
+from airreps.flash_probe import READ_REQUEST, ADDRESS
+from airreps.partner_probe import ACK, PARTNER_REQUEST, decode_partner_page, verify_pair
+from tests.test_flash_probe import page, reply, client
 
 
 def envelope(inner):
@@ -76,5 +76,5 @@ class PartnerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_changed_page(self):
         c = paired()
-        with patch('partner_probe.read_partner', new=AsyncMock(side_effect=[page(b'L'),page(b'L')[:-1]+b'\xff'])):
+        with patch('airreps.partner_probe.read_partner', new=AsyncMock(side_effect=[page(b'L'),page(b'L')[:-1]+b'\xff'])):
             with self.assertRaisesRegex(ValueError,'repeated reads differ'): await verify_pair(c, .5)

@@ -3,11 +3,11 @@ from pathlib import Path
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from airreps_fota import QUERIES, session
-from sector_backup import identities, RelayReadinessError
-from guarded_backup import recoverable, readiness, resume
-from test_hardware_trace import RESPONSES
-from test_v03 import FakeClient
+from airreps.airreps_fota import QUERIES, session
+from airreps.sector_backup import identities, RelayReadinessError
+from airreps.guarded_backup import recoverable, readiness, resume
+from tests.test_hardware_trace import RESPONSES
+from tests.test_v03 import FakeClient
 
 
 def client(ack):
@@ -32,11 +32,11 @@ class ReadinessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stability(self):
         pair=(('left','right'),('31.6.505.23',)*2)
-        with patch('guarded_backup.bind', new=AsyncMock(return_value=pair)) as bind, patch('guarded_backup.asyncio.sleep',new=AsyncMock()):
+        with patch('airreps.guarded_backup.bind', new=AsyncMock(return_value=pair)) as bind, patch('airreps.guarded_backup.asyncio.sleep',new=AsyncMock()):
             r=await readiness(None,1,{})
             self.assertTrue(r['readiness_verified']); self.assertFalse(r['flash_allowed'])
             self.assertEqual(bind.await_count,2)
-        with patch('guarded_backup.bind', new=AsyncMock(side_effect=[pair,(('right','left'),pair[1])])), patch('guarded_backup.asyncio.sleep',new=AsyncMock()):
+        with patch('airreps.guarded_backup.bind', new=AsyncMock(side_effect=[pair,(('right','left'),pair[1])])), patch('airreps.guarded_backup.asyncio.sleep',new=AsyncMock()):
             with self.assertRaisesRegex(ValueError,'Roles changed'): await readiness(None,1,{})
 
     async def test_check_only_reconnect(self):
@@ -44,7 +44,7 @@ class ReadinessTests(unittest.IsolatedAsyncioTestCase):
             root=Path(d)
             async def good(address,timeout,attempts,*,verifier):
                 return await verifier(None,timeout)
-            with patch('guarded_backup.probe',side_effect=[RelayReadinessError('0xff'), {'readiness_verified':True,'flash_allowed':False}]) as p, patch('guarded_backup.asyncio.sleep',new=AsyncMock()), patch('guarded_backup.run',new=AsyncMock()) as run:
+            with patch('airreps.guarded_backup.probe',side_effect=[RelayReadinessError('0xff'), {'readiness_verified':True,'flash_allowed':False}]) as p, patch('airreps.guarded_backup.asyncio.sleep',new=AsyncMock()), patch('airreps.guarded_backup.run',new=AsyncMock()) as run:
                 r=await resume('x',1,root,{},1,3,check_only=True)
                 self.assertEqual(r['reconnects'],1); self.assertEqual(r['new_blocks'],0)
                 self.assertEqual(p.call_count,2); run.assert_not_awaited()

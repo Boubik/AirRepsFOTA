@@ -5,13 +5,13 @@ import tempfile
 import types
 import unittest
 from unittest.mock import patch
-from telemetry import REQUEST, ACK, decode_battery, read_battery
-from guarded_backup import recoverable
-from test_v03 import FakeClient
-from sector_backup import capture, save, SIZE
-from test_sector_backup import fake
-from range_backup import BLOCKS, reference, save_block
-from backup_audit import audit
+from airreps.telemetry import REQUEST, ACK, decode_battery, read_battery
+from airreps.guarded_backup import recoverable
+from tests.test_v03 import FakeClient
+from airreps.sector_backup import capture, save, SIZE
+from tests.test_sector_backup import fake
+from airreps.range_backup import BLOCKS, reference, save_block
+from airreps.backup_audit import audit
 
 class NextTests(unittest.IsolatedAsyncioTestCase):
     def test_disconnect(self):

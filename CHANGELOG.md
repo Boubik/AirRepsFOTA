@@ -2,6 +2,14 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.21.0
+
+- Default guarded backup to 4 KiB reads with first-block mixed-size cross-check on every session. Use `--no-fast-read` for the original 256-byte mode; `--fast-read` still works.
+- Extend benchmark to 8, 16 and 32 KiB requests against a fixed, already-backed-up 32 KiB pilot window. Use 4 KiB as the large benchmark baseline. Larger sizes remain experimental and are not used by backup.
+- Move implementation to `airreps/` and all tests to `tests/`. Preserve existing CLI scripts as thin wrappers; module invocation also works.
+- Add bounds, split and combined response, missing frame, reference-integrity, whole-window and default-mode regression tests.
+- Hardware verification of full-range fast backup and new benchmark sizes remains pending. No firmware update commands.
+
 ## 0.20.0
 
 - Hardware benchmark passed all five request sizes on both sides, twice against the verified identity sector. 4 KiB requests returned 16 ordered 256-byte frames; Agent 12.052 KiB/s and Partner 10.907 KiB/s versus 1.506 and 1.656 KiB/s baselines.

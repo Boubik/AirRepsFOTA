@@ -2,10 +2,10 @@ import types
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from airreps_fota import QUERIES
-from guarded_backup import readiness, recoverable
-from sector_backup import RelayReadinessError, identities
-from test_readiness import client
+from airreps.airreps_fota import QUERIES
+from airreps.guarded_backup import readiness, recoverable
+from airreps.sector_backup import RelayReadinessError, identities
+from tests.test_readiness import client
 
 PAIR = (('left', 'right'), ('31.6.505.23',)*2)
 
@@ -13,7 +13,7 @@ PAIR = (('left', 'right'), ('31.6.505.23',)*2)
 class ReadinessRetryTests(unittest.IsolatedAsyncioTestCase):
     async def test_same_connection_retry(self):
         c = types.SimpleNamespace(is_connected=True)
-        with patch('guarded_backup.bind', new=AsyncMock(side_effect=[RelayReadinessError('0xff'), PAIR, PAIR])) as bind, patch('guarded_backup.asyncio.sleep', new=AsyncMock()) as sleep:
+        with patch('airreps.guarded_backup.bind', new=AsyncMock(side_effect=[RelayReadinessError('0xff'), PAIR, PAIR])) as bind, patch('airreps.guarded_backup.asyncio.sleep', new=AsyncMock()) as sleep:
             result = await readiness(c, 1, {})
         self.assertTrue(result['readiness_verified'])
         self.assertEqual(result['readiness_attempts'], 2)
@@ -24,14 +24,14 @@ class ReadinessRetryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_retry_limit(self):
         c = types.SimpleNamespace(is_connected=True)
-        with patch('guarded_backup.bind', new=AsyncMock(side_effect=RelayReadinessError('0xff'))) as bind, patch('guarded_backup.asyncio.sleep', new=AsyncMock()):
+        with patch('airreps.guarded_backup.bind', new=AsyncMock(side_effect=RelayReadinessError('0xff'))) as bind, patch('airreps.guarded_backup.asyncio.sleep', new=AsyncMock()):
             with self.assertRaises(RelayReadinessError):
                 await readiness(c, 1, {})
         self.assertEqual(bind.await_count, 3)
 
     async def test_disconnect_does_not_retry_same_link(self):
         c = types.SimpleNamespace(is_connected=False)
-        with patch('guarded_backup.bind', new=AsyncMock(side_effect=RelayReadinessError('0xff'))) as bind, patch('guarded_backup.asyncio.sleep', new=AsyncMock()):
+        with patch('airreps.guarded_backup.bind', new=AsyncMock(side_effect=RelayReadinessError('0xff'))) as bind, patch('airreps.guarded_backup.asyncio.sleep', new=AsyncMock()):
             with self.assertRaises(ConnectionError):
                 await readiness(c, 1, {})
         self.assertEqual(bind.await_count, 1)
@@ -39,14 +39,14 @@ class ReadinessRetryTests(unittest.IsolatedAsyncioTestCase):
     async def test_other_errors_not_retried(self):
         c = types.SimpleNamespace(is_connected=True)
         for error in (ValueError('wrong identity'), TimeoutError('no reply')):
-            with patch('guarded_backup.bind', new=AsyncMock(side_effect=error)) as bind, patch('guarded_backup.asyncio.sleep', new=AsyncMock()):
+            with patch('airreps.guarded_backup.bind', new=AsyncMock(side_effect=error)) as bind, patch('airreps.guarded_backup.asyncio.sleep', new=AsyncMock()):
                 with self.assertRaises(type(error)):
                     await readiness(c, 1, {})
             self.assertEqual(bind.await_count, 1)
 
     async def test_second_check_nack_requires_fresh_session(self):
         c = types.SimpleNamespace(is_connected=True)
-        with patch('guarded_backup.bind', new=AsyncMock(side_effect=[PAIR, RelayReadinessError('0xff')])) as bind, patch('guarded_backup.asyncio.sleep', new=AsyncMock()):
+        with patch('airreps.guarded_backup.bind', new=AsyncMock(side_effect=[PAIR, RelayReadinessError('0xff')])) as bind, patch('airreps.guarded_backup.asyncio.sleep', new=AsyncMock()):
             with self.assertRaises(RelayReadinessError):
                 await readiness(c, 1, {})
         self.assertEqual(bind.await_count, 2)

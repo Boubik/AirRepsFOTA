@@ -3,8 +3,8 @@ import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import AsyncMock, patch
-from guarded_backup import guard, resume, recoverable
-from range_backup import BLOCKS, save_block, SIZE
+from airreps.guarded_backup import guard, resume, recoverable
+from airreps.range_backup import BLOCKS, save_block, SIZE
 
 
 class GuardTests(unittest.IsolatedAsyncioTestCase):
@@ -18,7 +18,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             with guard(root): pass
 
     def test_unsupported_platform(self):
-        with patch('guarded_backup.os.name', 'nt'):
+        with patch('airreps.guarded_backup.os.name', 'nt'):
             with self.assertRaisesRegex(ValueError, 'requires macOS/Linux'):
                 with guard(None): pass
 
@@ -35,7 +35,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
                 calls.append(1)
                 save_block(root,BLOCKS[len(calls)-1],refs,{'left':bytes(SIZE),'right':bytes(SIZE)})
                 if len(calls)==1: raise TimeoutError()
-            with patch('guarded_backup.probe',side_effect=fake), patch('guarded_backup.asyncio.sleep',new=AsyncMock()):
+            with patch('airreps.guarded_backup.probe',side_effect=fake), patch('airreps.guarded_backup.asyncio.sleep',new=AsyncMock()):
                 r=await resume('x',1,root,refs,2,3)
             self.assertEqual(r['new_blocks'],2)
             self.assertEqual(r['reconnects'],1)
@@ -43,14 +43,14 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fatal_no_retry(self):
         with tempfile.TemporaryDirectory() as d:
-            with patch('guarded_backup.probe',side_effect=ValueError('wrong identity')) as mock:
+            with patch('airreps.guarded_backup.probe',side_effect=ValueError('wrong identity')) as mock:
                 with self.assertRaisesRegex(ValueError,'wrong identity'):
                     await resume('x',1,Path(d),{},1,3)
                 self.assertEqual(mock.call_count,1)
 
     async def test_budget(self):
         with tempfile.TemporaryDirectory() as d:
-            with patch('guarded_backup.probe',side_effect=TimeoutError()) as mock, patch('guarded_backup.asyncio.sleep',new=AsyncMock()):
+            with patch('airreps.guarded_backup.probe',side_effect=TimeoutError()) as mock, patch('airreps.guarded_backup.asyncio.sleep',new=AsyncMock()):
                 with self.assertRaises(TimeoutError): await resume('x',1,Path(d),{},1,2)
                 self.assertEqual(mock.call_count,3)
                 self.assertTrue(all(c.args[2] == 3 for c in mock.call_args_list))

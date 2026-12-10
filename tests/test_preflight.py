@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from airreps_fota import TWS_SEQUENCE, decode_query
-from preflight import assess
-from test_hardware_trace import RESPONSES
+from airreps.airreps_fota import TWS_SEQUENCE, decode_query
+from airreps.preflight import assess
+from tests.test_hardware_trace import RESPONSES
 
 
 def snapshot():
@@ -25,7 +25,7 @@ def package_pair(size=1400000):
 
 class PreflightTests(unittest.TestCase):
     def test_candidate_fit_and_overlap(self):
-        with patch('preflight.pair', return_value=package_pair()):
+        with patch('airreps.preflight.pair', return_value=package_pair()):
             r=assess(snapshot(),None,None)
         self.assertFalse(r['flash_allowed'])
         self.assertEqual(r['sides']['left']['role'],'partner')
@@ -47,11 +47,11 @@ class PreflightTests(unittest.TestCase):
         s=snapshot(); entry=s['queries']['identity_partner']
         raw=bytes.fromhex(entry['hex']).replace(b'ENC+_L',b'ENC+_R')
         s['queries']['identity_partner']=decode_query('identity_partner',raw)
-        with patch('preflight.pair',return_value=package_pair()):
+        with patch('airreps.preflight.pair',return_value=package_pair()):
             with self.assertRaisesRegex(ValueError,'Duplicate'): assess(s,None,None)
 
     def test_oversized_package(self):
-        with patch('preflight.pair',return_value=package_pair(0x1bb001)):
+        with patch('airreps.preflight.pair',return_value=package_pair(0x1bb001)):
             r=assess(snapshot(),None,None)
         self.assertTrue(any('No non-overlapping' in x for x in r['blockers']))
         self.assertFalse(r['flash_allowed'])

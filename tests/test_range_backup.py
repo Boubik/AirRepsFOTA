@@ -1,9 +1,9 @@
 import tempfile
 from pathlib import Path
 import unittest
-from range_backup import BLOCKS, digest, reference, run, check_block
-from sector_backup import request, capture, save, SIZE, PAGE
-from test_sector_backup import fake, frame, ACK
+from airreps.range_backup import BLOCKS, digest, reference, run, check_block
+from airreps.sector_backup import request, capture, save, SIZE, PAGE
+from tests.test_sector_backup import fake, frame, ACK
 
 class PilotTests(unittest.IsolatedAsyncioTestCase):
     def test_bounds(self):

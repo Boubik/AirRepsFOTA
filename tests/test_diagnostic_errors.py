@@ -1,15 +1,15 @@
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from sector_backup import identities, NAMES
-from airreps_fota import decode_query, session, QUERIES
-from test_hardware_trace import RESPONSES
-from test_v03 import FakeClient
+from airreps.sector_backup import identities, NAMES
+from airreps.airreps_fota import decode_query, session, QUERIES
+from tests.test_hardware_trace import RESPONSES
+from tests.test_v03 import FakeClient
 
 
 class DiagnosticErrorTests(unittest.IsolatedAsyncioTestCase):
     async def test_partner_status_is_not_a_timeout(self):
-        with patch('sector_backup.session', new=AsyncMock(return_value={
+        with patch('airreps.sector_backup.session', new=AsyncMock(return_value={
                 'build': {}, 'identity': {}, 'identity_partner': {
                     'error': 'ValueError: TWS query returned nonzero status: 0x01'}})):
             with self.assertRaisesRegex(ValueError, 'identity_partner.*0x01'):
@@ -18,12 +18,12 @@ class DiagnosticErrorTests(unittest.IsolatedAsyncioTestCase):
     async def test_timeout_names_query(self):
         result = {name: {} for name in NAMES}
         result['version_partner'] = {'error': 'TimeoutError: '}
-        with patch('sector_backup.session', new=AsyncMock(return_value=result)):
+        with patch('airreps.sector_backup.session', new=AsyncMock(return_value=result)):
             with self.assertRaisesRegex(TimeoutError, 'version_partner'):
                 await identities(None, 1)
 
     async def test_missing_query_names_first_gap(self):
-        with patch('sector_backup.session', new=AsyncMock(return_value={'build': {}})):
+        with patch('airreps.sector_backup.session', new=AsyncMock(return_value={'build': {}})):
             with self.assertRaisesRegex(ValueError, 'missing query: identity'):
                 await identities(None, 1)
 

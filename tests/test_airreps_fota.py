@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from airreps_fota import inspect, pair, decode_build, RaceFrames
+from airreps.airreps_fota import inspect, pair, decode_build, RaceFrames
 
 class Tests(unittest.TestCase):
     def setUp(self):

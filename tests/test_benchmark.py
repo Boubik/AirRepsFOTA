@@ -4,10 +4,10 @@ import types
 import unittest
 from unittest.mock import AsyncMock, patch
 import wave
-from audio_keepalive import make_audio, audio_keepalive
-from sector_backup import ADDRESSES, PAGE, request, read_pass, decode
-from test_sector_backup import fake, frame, ACK
-from read_benchmark import benchmark
+from airreps.audio_keepalive import make_audio, audio_keepalive
+from airreps.sector_backup import ADDRESSES, PAGE, request, read_pass, decode
+from tests.test_sector_backup import fake, frame, ACK
+from airreps.read_benchmark import benchmark
 
 class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
     def test_bounds(self):
@@ -29,7 +29,7 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TimeoutError): await read_pass(c,.01,True,addresses=ADDRESSES[:2],chunk_pages=2)
     async def test_benchmark_aborts_mismatch(self):
         results=[]; pair=(('left','right'),('31.6.505.23',)*2)
-        with patch('read_benchmark.readiness',new=AsyncMock(return_value={'agent':'left','partner':'right','version':'31.6.505.23'})),patch('read_benchmark.bind',new=AsyncMock(return_value=pair)),patch('read_benchmark.read_pass',new=AsyncMock(side_effect=[b'a'*4096,b'a'*4096,b'b'*4096,b'b'*4096,b'x'*4096])) as read:
+        with patch('airreps.read_benchmark.readiness',new=AsyncMock(return_value={'agent':'left','partner':'right','version':'31.6.505.23'})),patch('airreps.read_benchmark.bind',new=AsyncMock(return_value=pair)),patch('airreps.read_benchmark.read_pass',new=AsyncMock(side_effect=[b'a'*4096,b'a'*4096,b'b'*4096,b'b'*4096,b'x'*4096])) as read:
             with self.assertRaisesRegex(ValueError,'differs'): await benchmark(None,1,{}, {'left':b'a'*4096,'right':b'b'*4096},[1,2,4],results)
             self.assertEqual(len(results),2); self.assertEqual(read.await_count,5)
     def test_audio(self):
@@ -39,13 +39,13 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(f.getnframes(),44100*30)
                 self.assertEqual(f.getsampwidth(),2)
         with audio_keepalive(False): pass
-        with patch('audio_keepalive.sys.platform','linux'):
+        with patch('airreps.audio_keepalive.sys.platform','linux'):
             with self.assertRaises(ValueError):
                 with audio_keepalive(True): pass
     async def test_binding_rejects_wrong_roles_before_read(self):
-        from range_backup import bind
+        from airreps.range_backup import bind
         pair=(('left','right'),('31.6.505.23',)*2)
-        with patch('range_backup.identities',new=AsyncMock(return_value=(('right','left'),pair[1]))),patch('range_backup.read_pass',new=AsyncMock()) as read:
+        with patch('airreps.range_backup.identities',new=AsyncMock(return_value=(('right','left'),pair[1]))),patch('airreps.range_backup.read_pass',new=AsyncMock()) as read:
             with self.assertRaisesRegex(ValueError,'Identity changed before binding'):
                 await bind(None,1,{},expected=pair)
             read.assert_not_awaited()

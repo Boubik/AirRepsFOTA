@@ -1,9 +1,9 @@
 import tempfile
 from pathlib import Path
 import unittest
-from range_backup import run, reference, TARGET_BLOCKS, save_block
-from sector_backup import request, read_pass, capture, save, PAGE, SIZE, ACK
-from test_sector_backup import fake, frame
+from airreps.range_backup import run, reference, TARGET_BLOCKS, save_block
+from airreps.sector_backup import request, read_pass, capture, save, PAGE, SIZE, ACK
+from tests.test_sector_backup import fake, frame
 
 
 def populate(c, start, *, bad=False):

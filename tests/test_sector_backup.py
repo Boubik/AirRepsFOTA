@@ -5,11 +5,11 @@ import struct
 import tempfile
 import unittest
 
-from airreps_fota import QUERIES
-from sector_backup import ADDRESSES, START, SIZE, ACK, capture, decode, request, save
-from test_flash_probe import page
-from test_hardware_trace import RESPONSES
-from test_v03 import FakeClient
+from airreps.airreps_fota import QUERIES
+from airreps.sector_backup import ADDRESSES, START, SIZE, ACK, capture, decode, request, save
+from tests.test_flash_probe import page
+from tests.test_hardware_trace import RESPONSES
+from tests.test_v03 import FakeClient
 
 
 def frame(address, partner, data=None):

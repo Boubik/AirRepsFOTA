@@ -2,7 +2,7 @@ import sys
 import types
 import unittest
 from unittest.mock import AsyncMock, patch
-from flash_probe import probe, SERVICE
+from airreps.flash_probe import probe, SERVICE
 
 
 class ConnectionPolicyTests(unittest.IsolatedAsyncioTestCase):
@@ -21,7 +21,7 @@ class ConnectionPolicyTests(unittest.IsolatedAsyncioTestCase):
                 scans.append((address, kwargs))
                 return types.SimpleNamespace(address=address)
         verifier = AsyncMock(return_value='ok')
-        with patch.dict(sys.modules, {'bleak':types.SimpleNamespace(BleakClient=Conn, BleakScanner=Scan)}), patch('flash_probe.asyncio.sleep', new=AsyncMock()):
+        with patch.dict(sys.modules, {'bleak':types.SimpleNamespace(BleakClient=Conn, BleakScanner=Scan)}), patch('airreps.flash_probe.asyncio.sleep', new=AsyncMock()):
             self.assertEqual(await probe('abc',1,3,verifier=verifier), 'ok')
         self.assertEqual([c.get('services') for c in calls], [[SERVICE],None,[SERVICE]])
         verifier.assert_awaited_once()
@@ -36,7 +36,7 @@ class ConnectionPolicyTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, *args, **kwargs):
                 raise AssertionError('must not connect without selected target')
         with patch.dict(sys.modules, {'bleak':types.SimpleNamespace(
-                BleakClient=Conn, BleakScanner=types.SimpleNamespace(find_device_by_address=scan))}), patch('flash_probe.asyncio.sleep',new=AsyncMock()):
+                BleakClient=Conn, BleakScanner=types.SimpleNamespace(find_device_by_address=scan))}), patch('airreps.flash_probe.asyncio.sleep',new=AsyncMock()):
             with self.assertRaisesRegex(ConnectionError, 'Target not found'):
                 await probe('abc',1,3,verifier=verifier)
         self.assertEqual(scan.await_count,3)

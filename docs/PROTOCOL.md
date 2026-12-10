@@ -44,3 +44,8 @@ The reported observed throughput was roughly 0.6–0.8 KiB/s saved across both e
 ### Confirmed multi-page behavior (0.20.0)
 
 All 256/512/1024/2048/4096-byte request sizes passed two independent comparisons against the saved identity sector on both sides. The 4 KiB request returns 16 consecutive 256-byte response frames, not a single large response. Measured read-only KiB/s Agent/Partner: 1.506/1.656, 2.269/3.547, 9.554/6.131, 6.769/9.202, 12.052/10.907 respectively. This is a small-sector benchmark, not an end-to-end backup speed guarantee.
+
+
+### Larger request research (0.21.0)
+
+The page count is encoded in one byte. The new benchmark conservatively caps requests at 128 pages (32 KiB) and limits all larger reads to a previously verified 32 KiB pilot window. This does not establish the firmware's maximum page count, buffer capacity or supported relay size. Normal backup uses at most 16 pages per request and retains mixed-size cross-checking on the first new block of each connection. No firmware writes are enabled.
