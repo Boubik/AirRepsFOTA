@@ -59,6 +59,10 @@ def decode(frame, address, partner, *, pilot=False, extended=False):
     return frame[14:]
 
 
+class RelayReadinessError(ValueError):
+    """Read-only identity relay rejected; may be retried in a fresh session."""
+
+
 async def identities(client, timeout):
     result = await session(client, NAMES, timeout)
     for name in NAMES:
@@ -66,6 +70,8 @@ async def identities(client, timeout):
             raise ValueError(f'Identity/version diagnostics missing query: {name}')
         error = result[name].get('error')
         if error:
+            if name == 'identity_partner' and result[name].get('relay_rejected_ff') is True:
+                raise RelayReadinessError('Partner identity relay rejected (0xff); TWS readiness unknown')
             if error.startswith('TimeoutError:'):
                 raise TimeoutError(f'Diagnostic {name}: reply timed out')
             raise ValueError(f'Diagnostic {name}: {error}')

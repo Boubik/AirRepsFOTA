@@ -141,6 +141,20 @@ A connected BLE link does not guarantee both earbuds are awake or that their TWS
 
 The backup now identifies the failed diagnostic query and reports validation errors and observed status codes even without verbose logging. A protocol or identity validation failure remains fatal; only classified timeouts/disconnections can trigger a bounded read-only reconnect. To investigate without reading any flash, run `python airreps_fota.py probe --address YOUR_DEVICE_ID --tws --attempts 3 --debug`. Redact raw identity metadata and device identifiers before sharing debug logs. No update operations are implemented.
 
+## TWS readiness gate (v0.14 development)
+
+Hardware logs show that BLE can connect and return a valid Agent identity while the Partner identity relay is explicitly rejected by the seven-byte response `05 5b 03 00 01 0d ff`. Its exact device-side meaning remains unknown. It may indicate a transient TWS link state, but is not proof that a particular earbud is asleep or that the lid is closed.
+
+Guarded read-only backup now allows a bounded fresh-session retry for that exact rejection of the Partner identity query, within the existing reconnect budget. Other nonzero statuses, malformed replies, identity mismatches and disk failures remain fatal. Every new session waits briefly, checks both live identities and identity-page hashes against the reference twice, and requires stable roles. These checks do not prove future connection stability or battery readiness.
+
+To test a physical arrangement without saving additional blocks:
+
+```sh
+python guarded_backup.py --address YOUR_DEVICE_ID --reference backups/identity-sector-01 --out backups/range-pilot-01 --target-sections --check-only
+```
+
+This reads only the previously verified identity pages plus diagnostics, not the extended backup ranges. Compare both earbuds in an open case with both outside the case, keeping the audio connection to the Mac and other phones disconnected. Change one condition at a time; allow the buds to reconnect before testing. No case or battery telemetry is inferred. A passing result is valid only for the observed session, not for a firmware update. All write/update operations remain disabled.
+
 ## Tests
 
 ```sh

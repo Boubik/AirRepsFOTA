@@ -222,12 +222,18 @@ def decode_tws(name, frame):
     return r
 
 
+class RelayRejectedFF(ValueError):
+    """Exact observed relay NACK; underlying device reason is unknown."""
+
+
 def matches_query(name,frame):
     cmd=QUERIES[name]
     if frame[4:6]!=cmd[4:6]: return False
     if name.endswith('_partner'):
         # Relay acknowledgement is not the inner reply. A nonzero ACK is fatal.
         if frame[1]==0x5b:
+            if frame == bytes.fromhex('055b0300010dff'):
+                raise RelayRejectedFF('Relay acknowledgement rejected: 0xff')
             require(frame[6:]==b'\0', f'Relay acknowledgement rejected or malformed (payload length={len(frame)-6}, status={frame[6]:#04x})' if len(frame)>6 else 'Empty relay acknowledgement')
             return False
         require(frame[1]==0x5d and frame[6:8]==b'\x05\x07' and len(frame)>=14,'Unexpected relay notification')
@@ -270,6 +276,8 @@ async def session(client, names, reply_timeout):
                 log.warning('Diagnostic %s failed: %s: %s', name, type(exc).__name__, str(exc) or 'no reply before deadline')
                 if name=='build': raise RuntimeError(f'Build reply failed: {type(exc).__name__}: {exc}') from exc
                 results[name]={'error':f'{type(exc).__name__}: {exc}'}
+                if isinstance(exc, RelayRejectedFF):
+                    results[name]['relay_rejected_ff'] = True
                 break  # no more commands after an ambiguous response
     finally:
         if client.is_connected:
