@@ -83,7 +83,7 @@ async def bind(client, timeout, refs, *, expected=None):
     return initial
 
 
-async def run(client, timeout, root, refs, limit, *, extended=False, initial=None):
+async def run(client, timeout, root, refs, limit, *, extended=False, initial=None, fast_read=False):
     blocks = TARGET_BLOCKS if extended else BLOCKS
     if initial is None:
         logging.info('Checking live identities against reference backup')
@@ -105,12 +105,15 @@ async def run(client, timeout, root, refs, limit, *, extended=False, initial=Non
         logging.info('Block %d/%d at %#x: reading 4 KiB per side twice', len(done)+1, len(blocks), start)
         addresses = tuple(range(start, start+SIZE, PAGE))
         images = {}
+        crosscheck = fast_read and created == 0
+        if crosscheck:
+            logging.info('  First new block: cross-check 256 B against 4 KiB reads on both sides')
         for i, side in enumerate(initial[0]):
             logging.info('  %s (%s): pass 1/2', side, 'partner' if i else 'agent')
-            first = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True, extended=extended)
+            first = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True, extended=extended, chunk_pages=16 if fast_read and not crosscheck else 1, fast=fast_read and not crosscheck)
             require(await identities(client, timeout) == initial, 'Roles changed during first pass')
             logging.info('  %s: pass 2/2 and compare', side)
-            second = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True, extended=extended)
+            second = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True, extended=extended, chunk_pages=16 if fast_read else 1, fast=fast_read)
             require(first == second, 'Repeated block reads differ')
             if i == 0:
                 require(await identities(client, timeout) == initial, 'Roles changed during second pass')
@@ -127,7 +130,7 @@ async def run(client, timeout, root, refs, limit, *, extended=False, initial=Non
     return dict(blocks_verified=len(done), new_blocks=created, bytes_per_side=len(done)*SIZE,
                 pilot_complete=all(b in done for b in BLOCKS),
                 target_sections_complete=extended and len(done)==len(blocks),
-                full_backup_verified=False, flash_allowed=False)
+                full_backup_verified=False, flash_allowed=False, fast_read=fast_read)
 
 
 def main():

@@ -40,3 +40,7 @@ The reported observed throughput was roughly 0.6–0.8 KiB/s saved across both e
 - [Public same-model SPP trace](https://www.scribd.com/document/934445546/AirPods-pro-20250704-120528) (observational, not specification)
 - [Battery research reference](https://docs.rs/hyper_headset/latest/src/hyper_headset/bluetooth.rs.html)
 - [Bleak scanner API](https://bleak.readthedocs.io/en/stable/api/scanner.html)
+
+### Confirmed multi-page behavior (0.20.0)
+
+All 256/512/1024/2048/4096-byte request sizes passed two independent comparisons against the saved identity sector on both sides. The 4 KiB request returns 16 consecutive 256-byte response frames, not a single large response. Measured read-only KiB/s Agent/Partner: 1.506/1.656, 2.269/3.547, 9.554/6.131, 6.769/9.202, 12.052/10.907 respectively. This is a small-sector benchmark, not an end-to-end backup speed guarantee.

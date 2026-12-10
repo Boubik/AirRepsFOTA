@@ -75,3 +75,13 @@ On macOS select the earbuds as the current sound output, keep them out of your e
 ### Multi-frame benchmark responses (0.19.0)
 
 The first hardware run passed both 256-byte baselines but rejected the 512-byte response length. The actual response layout was not captured. The benchmark now accepts either a single correctly sized frame or a sequence of consecutive 256-byte frames, with the same strict address, status, envelope and reference checks. It waits for every page before sending another request. Missing pages time out; malformed and duplicate replies stop the run. A failed larger read does not establish that other sizes work. For a focused retest use `--pages 2`; the baseline is still included. Normal backup behavior is unchanged.
+
+## Fast backup (0.20.0)
+
+All benchmark sizes passed on both earbuds of the tested .23 pair. The 4 KiB request returned 16 sequential 256-byte frames, with raw read throughput of 12.052 KiB/s Agent and 10.907 KiB/s Partner. Those measurements exclude identity checks and disk saves. The first new block of every session compares a standard 256-byte pass against a 4 KiB pass on both sides. Later blocks use two 4 KiB passes per side. Only aligned allowlisted blocks may be read; existing checkpoint format is unchanged. Unknown or inconsistent replies stop the run. Ordinary transport failures may reconnect using the existing policy; each new session repeats the cross-check. No automatic downgrade on a validation error. Remove the flag to return to standard reads.
+
+```sh
+python guarded_backup.py --address YOUR_DEVICE_ID --reference backups/identity-sector-01 --out backups/range-pilot-01 --target-sections --limit-blocks 16 --fast-read
+```
+
+Start with a small batch before requesting the remaining blocks. Full-range fast backup is not yet hardware verified; the benchmark covered the identity sector only. Firmware writes remain disabled.

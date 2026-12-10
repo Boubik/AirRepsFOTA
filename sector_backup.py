@@ -33,21 +33,22 @@ def allowed(address, pilot, extended):
     return any(address in r for r in TARGET_RANGES) if extended else address in (PILOT_ADDRESSES if pilot else ADDRESSES)
 
 
-def validate_chunk(address, pages, pilot, extended):
+def validate_chunk(address, pages, pilot, extended, fast=False):
     require(pages in (1, 2, 4, 8, 16), 'Unsupported page count')
-    require(pages == 1 or not (pilot or extended), 'Multi-page reads restricted to identity-sector benchmark')
+    require(not fast or (pilot and pages == 16 and address % SIZE == 0), 'Fast reads require an aligned 4 KiB backup block')
+    require(pages == 1 or not (pilot or extended) or fast, 'Multi-page backup requires explicit fast mode')
     require(all(allowed(address+i*PAGE, pilot, extended) for i in range(pages)), 'Address outside allowed range')
 
 
-def request(address, partner, *, pilot=False, extended=False, pages=1):
-    validate_chunk(address, pages, pilot, extended)
+def request(address, partner, *, pilot=False, extended=False, pages=1, fast=False):
+    validate_chunk(address, pages, pilot, extended, fast)
     inner = struct.pack('<BBHHBBI', 5, 0x5a, 8, 0x0403, 0, pages, address)
     return (b'\x05\x5a' + struct.pack('<H', len(inner)+4) +
             b'\x01\x0d\x05\x07' + inner) if partner else inner
 
 
-def decode(frame, address, partner, *, pilot=False, extended=False, pages=1):
-    validate_chunk(address, pages, pilot, extended)
+def decode(frame, address, partner, *, pilot=False, extended=False, pages=1, fast=False):
+    validate_chunk(address, pages, pilot, extended, fast)
     require(len(frame) >= 6 and len(frame) == 4 + int.from_bytes(frame[2:4], 'little'),
             'Invalid frame length')
     if partner:
@@ -89,12 +90,12 @@ async def identities(client, timeout):
     return sides, versions
 
 
-async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False, extended=False, chunk_pages=1):
+async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False, extended=False, chunk_pages=1, fast=False):
     require(0 < len(addresses) <= 16 and all(allowed(a, pilot, extended) for a in addresses), 'Invalid read block')
     require(tuple(addresses) == tuple(range(addresses[0], addresses[0]+len(addresses)*PAGE, PAGE)), 'Noncontiguous read block')
     require(chunk_pages in (1, 2, 4, 8, 16) and len(addresses)%chunk_pages == 0, 'Invalid chunk size')
     for address in addresses[::chunk_pages]:
-        validate_chunk(address, chunk_pages, pilot, extended)
+        validate_chunk(address, chunk_pages, pilot, extended, fast)
     service = client.services.get_service(SERVICE)
     require(service is not None, 'Missing RACE service')
     rx, tx = service.get_characteristic(RX), service.get_characteristic(TX)
@@ -135,14 +136,14 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
             # until the entire current chunk is accounted for.
             data_length = len(frame) - (22 if partner else 14)
             if not parts and data_length == chunk_pages * PAGE:
-                data = decode(frame, address, partner, pages=chunk_pages)
-                if address == addresses[0]:
+                data = decode(frame, address, partner, pilot=pilot, extended=extended, pages=chunk_pages, fast=fast)
+                if address == addresses[0] and not fast:
                     logging.info('  Multi-page reply: one frame, %d data bytes', len(data))
                 return data
             require(data_length == PAGE, f'Unexpected multi-page response length: frame={len(frame)}, data={data_length}, requested={chunk_pages*PAGE}')
             expected = address + len(parts)*PAGE
-            parts.append(decode(frame, expected, partner))
-            if address == addresses[0]:
+            parts.append(decode(frame, expected, partner, pilot=pilot, extended=extended))
+            if address == addresses[0] and not fast:
                 logging.info('  Multi-page reply: frame %d/%d, address=%#x, data=256 B', len(parts), chunk_pages, expected)
             if len(parts) == chunk_pages:
                 return b''.join(parts)
@@ -154,7 +155,7 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
             if not client.is_connected:
                 raise ConnectionError('Disconnected before page read')
             try:
-                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot, extended=extended, pages=chunk_pages), response=True), timeout)
+                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot, extended=extended, pages=chunk_pages, fast=fast), response=True), timeout)
                 pages.append(await asyncio.wait_for(receive(address), timeout))
             except TimeoutError as exc:
                 raise TimeoutError(f'Page {address:#x}, partner={partner}: timed out') from exc

@@ -102,7 +102,7 @@ async def readiness(client, timeout, refs):
                 readiness_verified=True, readiness_attempts=attempt, flash_allowed=False)
 
 
-async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3, check_only=False):
+async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3, check_only=False, fast_read=False):
     require(1 <= connect_attempts <= 5, 'Invalid connection attempt limit')
     blocks = TARGET_BLOCKS if extended else BLOCKS
     started = time.monotonic()
@@ -119,7 +119,7 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
             return dict(blocks_verified=done, new_blocks=done-baseline, bytes_per_side=done*SIZE,
                         pilot_complete=progress(root, refs)==len(BLOCKS), reconnects=failures,
                         target_sections_complete=extended and done==len(blocks),
-                        elapsed_seconds=round(time.monotonic()-started, 2),
+                        elapsed_seconds=round(time.monotonic()-started, 2), fast_read=fast_read,
                         full_backup_verified=False, flash_allowed=False)
         try:
             async def verify_session(client, reply_timeout):
@@ -127,7 +127,7 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
                 if check_only:
                     return ready
                 initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
-                return await run(client, reply_timeout, root, refs, target-done, extended=extended, initial=initial)
+                return await run(client, reply_timeout, root, refs, target-done, extended=extended, initial=initial, fast_read=fast_read)
             result = await probe(address, timeout, connect_attempts, verifier=verify_session)
             if check_only:
                 return dict(result, blocks_verified=done, new_blocks=0, reconnects=failures,
@@ -157,6 +157,7 @@ def main():
     p.add_argument('--connect-attempts',type=int,default=3,help='Scan/connect attempts per session (default: 3)')
     p.add_argument('--reconnects',type=int,default=3,help='Extra sessions after classified transport failures (default: 3)')
     p.add_argument('--check-only',action='store_true',help='Verify both earbuds twice without reading backup ranges or saving blocks')
+    p.add_argument('--fast-read',action='store_true',help='Experimental 4 KiB reads; cross-check first new block per session')
     p.add_argument('--audio-keepalive',action='store_true',help='macOS only: experimental quiet audio stream to current default output')
     p.add_argument('--verbose',action='store_true')
     a=p.parse_args(); logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
@@ -164,10 +165,11 @@ def main():
     try:
         require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10 and 1<=a.connect_attempts<=5,'Invalid limits')
         refs=reference(a.reference)
+        require(not (a.fast_read and a.check_only), 'Fast read is for backup, not check-only')
         require(not (a.audio_keepalive and a.check_only), 'Audio keepalive is for backup, not check-only')
         with guard(a.out), audio_keepalive(a.audio_keepalive):
             logging.info('Battery/lid/charging telemetry unavailable: check manually. For tested S505, try both buds in open, unplugged case; keep Mac awake. Read-only.')
-            result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only))
+            result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only,fast_read=a.fast_read))
         print(json.dumps(result,indent=2))
     except KeyboardInterrupt:
         print('Cancelled; verified checkpoints retained.',file=sys.stderr); return 130

@@ -13,7 +13,9 @@
 
 - [ ] Complete and audit the .153 target-section backup.
 - [x] Implement bounded multi-page benchmark and adaptive BLE connection timeout.
-- [ ] Verify early-exit scan, larger read sizes and optional audio activity on hardware.
+- [x] Verify early-exit scan and larger read sizes on the identity sector of both earbuds.
+- [x] Implement opt-in 4 KiB backup reads with per-session cross-check.
+- [ ] Verify extended fast backup and optional audio activity on hardware.
 - [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
 - [ ] Corroborate TWS FOTA transaction semantics and upgrade path.
 - [ ] Establish a real recovery mechanism.

@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.20.0
+
+- Hardware benchmark passed all five request sizes on both sides, twice against the verified identity sector. 4 KiB requests returned 16 ordered 256-byte frames; Agent 12.052 KiB/s and Partner 10.907 KiB/s versus 1.506 and 1.656 KiB/s baselines.
+- Add opt-in `--fast-read` to guarded backup. First new block in each BLE session cross-checks 256 B against 4 KiB requests; subsequent blocks use two 4 KiB requests per side.
+- Restrict fast backup reads to aligned, allowlisted 4 KiB blocks. Keep per-frame address/status validation, identity checks, checkpoint integrity and reconnect policy. No automatic downgrade after validation failure.
+- Existing checkpoints remain compatible. Full-range fast reading is not yet verified on hardware. Firmware writes remain disabled.
+
 ## 0.19.0
 
 - Hardware benchmark confirmed 256-byte reads on both sides and early-exit scanning; the first 512-byte request returned a response with unexpected length.
