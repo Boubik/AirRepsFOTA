@@ -1,3 +1,4 @@
+import os
 import tempfile
 from pathlib import Path
 import unittest
@@ -7,6 +8,7 @@ from range_backup import BLOCKS, save_block, SIZE
 
 
 class GuardTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.name == 'posix', 'POSIX locking only')
     def test_lock(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/'out'
@@ -14,6 +16,11 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ValueError,'Another'): 
                     with guard(root): pass
             with guard(root): pass
+
+    def test_unsupported_platform(self):
+        with patch('guarded_backup.os.name', 'nt'):
+            with self.assertRaisesRegex(ValueError, 'requires macOS/Linux'):
+                with guard(None): pass
 
     def test_retry_classification(self):
         self.assertTrue(recoverable(TimeoutError()))
@@ -46,3 +53,4 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             with patch('guarded_backup.probe',side_effect=TimeoutError()) as mock, patch('guarded_backup.asyncio.sleep',new=AsyncMock()):
                 with self.assertRaises(TimeoutError): await resume('x',1,Path(d),{},1,2)
                 self.assertEqual(mock.call_count,3)
+                self.assertTrue(all(c.args[2] == 3 for c in mock.call_args_list))

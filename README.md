@@ -129,6 +129,12 @@ This opt-in read-only mode extends the same checkpoint directory to the 501 4 Ki
 
 Default logging now includes BLE scan/connection, identity checks, per-side passes, checkpoint verification, percentage, saved-data throughput across both sides and approximate remaining time for the current batch. --verbose additionally shows diagnostic requests. Elapsed time includes reconnections; the displayed batch ETA is based on completed blocks in the current session, not a promise. Low disk space or symlinked checkpoint files stop processing. Cleanup failures do not hide the original validation error. Battery/lid state remains unverified. Do not upload raw backups. No update operations are implemented.
 
+## Connection policy (v0.12 development)
+
+The next 16 extended blocks were verified on hardware (32/501 total). Scoped GATT discovery succeeded after full discovery timed out in the observed run. The flash probe now tries RACE-only discovery first, then full, then RACE-only. This is a preference based on one observed session, not a guarantee.
+
+Guarded backup defaults to three scan/connect attempts per session (`--connect-attempts 3`) and three extra sessions after classified transport failures (`--reconnects 3`). These are separate limits, not three attempts total. Validation and disk failures are still fatal. Guarded backup requires POSIX file locking and is explicitly unsupported on Windows; the POSIX-only lock test is skipped there, while other offline tests still run.
+
 ## Tests
 
 ```sh

@@ -20,6 +20,7 @@ from range_backup import BLOCKS, TARGET_BLOCKS, check_block, reference, run, SIZ
 @contextmanager
 def guard(root):
     # POSIX advisory lock: released even when the process exits unexpectedly.
+    require(os.name == 'posix', 'Guarded backup requires macOS/Linux (POSIX file locking)')
     import fcntl
     require(not root.is_symlink(), 'Output cannot be a symlink')
     root.mkdir(mode=0o700, exist_ok=True)
@@ -64,7 +65,8 @@ def recoverable(exc):
     return type(exc) is RuntimeError and isinstance(exc.__cause__, (TimeoutError, ConnectionError))
 
 
-async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False):
+async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3):
+    require(1 <= connect_attempts <= 5, 'Invalid connection attempt limit')
     blocks = TARGET_BLOCKS if extended else BLOCKS
     started = time.monotonic()
     baseline = progress(root, refs, extended=extended)
@@ -80,7 +82,7 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
                         elapsed_seconds=round(time.monotonic()-started, 2),
                         full_backup_verified=False, flash_allowed=False)
         try:
-            await probe(address, timeout, 2, verifier=lambda c,t:run(c,t,root,refs,target-done,extended=extended))
+            await probe(address, timeout, connect_attempts, verifier=lambda c,t:run(c,t,root,refs,target-done,extended=extended))
             require(progress(root, refs, extended=extended) > done, 'Backup made no progress')
         except Exception as exc:
             done = progress(root, refs, extended=extended)
@@ -101,16 +103,17 @@ def main():
     p.add_argument('--limit-blocks',type=int,default=16)
     p.add_argument('--target-sections',action='store_true',help='Read only inspected .153 destination ranges (excluding separate identity sector)')
     p.add_argument('--timeout',type=float,default=20)
-    p.add_argument('--reconnects',type=int,default=3)
+    p.add_argument('--connect-attempts',type=int,default=3,help='Scan/connect attempts per session (default: 3)')
+    p.add_argument('--reconnects',type=int,default=3,help='Extra sessions after classified transport failures (default: 3)')
     p.add_argument('--verbose',action='store_true')
     a=p.parse_args(); logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
     if not a.verbose: logging.getLogger('airreps').setLevel(logging.WARNING)
     try:
-        require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10,'Invalid limits')
+        require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10 and 1<=a.connect_attempts<=5,'Invalid limits')
         refs=reference(a.reference)
         with guard(a.out):
             logging.info('Battery/lid/charging telemetry unavailable: check manually. Keep Mac awake and buds connected. Read-only.')
-            result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections))
+            result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts))
         print(json.dumps(result,indent=2))
     except KeyboardInterrupt:
         print('Cancelled; verified checkpoints retained.',file=sys.stderr); return 130

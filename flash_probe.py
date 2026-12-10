@@ -106,7 +106,7 @@ async def probe(address, timeout, attempts, *, verifier=verify):
             device = next((d for d in devices if d.address.casefold() == address.casefold()), None)
             if device is None:
                 raise ConnectionError('Target not found; keep audio connected')
-            kwargs = {'services': [SERVICE]} if attempt % 2 else {}
+            kwargs = {'services': [SERVICE]} if attempt % 2 == 0 else {}
             logging.info('Device found; connecting (discovery: %s)', 'RACE only' if kwargs else 'full')
             async with BleakClient(device, timeout=30, **kwargs) as client:
                 entered = True
@@ -123,7 +123,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--address', required=True)
     p.add_argument('--timeout', type=float, default=20)
-    p.add_argument('--attempts', type=int, default=5)
+    p.add_argument('--attempts', type=int, default=3)
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO)
     try:
