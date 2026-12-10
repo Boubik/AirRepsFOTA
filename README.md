@@ -78,7 +78,15 @@ python flash_probe.py --address YOUR_DEVICE_ID
 
 This narrowly scoped experiment sends the RACE storage-page read request (0x0403, storage type 0) for the single 256-byte page at 0x14800 on the directly connected Agent. It checks model and side metadata, requires two matching reads, and checks reported Agent/Partner identities before and after. Only a digest and verification flags are printed; raw flash contents are not saved. No arbitrary addresses, Partner flash reads, retries after a read failure, or mutating commands are exposed.
 
-The packet format is documented by [RACE Toolkit's packet definitions](https://github.com/auracast-research/race-toolkit/blob/main/librace/packets.py). The address and marker offsets come from the analyzed S505 .153/.190 packages. Their presence on the installed .23 firmware and support for this command have not yet been verified on real hardware. A rejection or timeout should stop the experiment, not trigger another command or a firmware update. Even a successful read does not establish that the complete flash is readable or recoverable.
+The packet format is documented by [RACE Toolkit's packet definitions](https://github.com/auracast-research/race-toolkit/blob/main/librace/packets.py). The address and marker offsets come from the analyzed S505 .153/.190 packages. On the tested S505 pair running .23, the Agent returned two identical 256-byte pages with the correct right-side model marker; the reported roles stayed unchanged. This verifies the read command and the marker location on that Agent, not the entire flash layout. A rejection or timeout should stop the experiment, not trigger another command or a firmware update. Even a successful read does not establish that the complete flash is readable or recoverable.
+
+## Experimental two-earbud flash probe (v0.7 development)
+
+```sh
+python partner_probe.py --address YOUR_DEVICE_ID
+```
+
+Reads the same fixed page on the Agent and attempts to relay that read to the Partner. Requires two identical reads per side, a successful relay ACK, a correctly nested storage-page response, distinct identity markers and unchanged reported roles before/after. Only hashes and flags are printed. The relay of the storage command is experimental; the format is extrapolated from verified TWS diagnostics, not yet confirmed on real hardware. A timeout, rejected ACK, or unexpected response aborts without retrying the read or sending mutating commands. Matching page reads are not a complete backup or a recovery guarantee.
 
 ## Tests
 
@@ -99,7 +107,9 @@ The public suite includes simulated BLE responses and a replay of the successful
 - [ ] Independently corroborate partition and state semantics
 - [ ] Verify supported upgrade path and recovery mechanism
 - [x] Fixed-page Agent read implementation and offline tests
-- [ ] Verify fixed-page Agent read on hardware
+- [x] Verify fixed-page Agent read on hardware
+- [x] Fixed-page Partner relay implementation and simulated tests
+- [ ] Verify fixed-page Partner read on hardware
 - [ ] Read-only backup and verification of both units
 - [ ] Offline simulation of the documented TWS update process
 - [ ] Real FOTA only after the above gates have been verified

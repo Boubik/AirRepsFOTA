@@ -96,7 +96,7 @@ async def verify(client, timeout):
                 partner_flash_read_verified=False, full_backup_verified=False)
 
 
-async def probe(address, timeout, attempts):
+async def probe(address, timeout, attempts, *, verifier=verify):
     from bleak import BleakClient, BleakScanner
     for attempt in range(attempts):
         entered = False
@@ -107,7 +107,7 @@ async def probe(address, timeout, attempts):
             kwargs = {'services': [SERVICE]} if attempt % 2 else {}
             async with BleakClient(device, timeout=30, **kwargs) as client:
                 entered = True
-                return await verify(client, timeout)
+                return await verifier(client, timeout)
         except Exception as exc:
             if entered or attempt + 1 == attempts:
                 raise
