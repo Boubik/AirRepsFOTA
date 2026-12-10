@@ -26,7 +26,7 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
         c.replies[req]=ACK+frame(a,True,b'x'*512)
         self.assertEqual(await read_pass(c,.5,True,addresses=ADDRESSES[:2],chunk_pages=2),b'x'*512)
         c.replies[req]=ACK+frame(a,True,b'x'*256)
-        with self.assertRaisesRegex(ValueError,'Incorrect page length'): await read_pass(c,.5,True,addresses=ADDRESSES[:2],chunk_pages=2)
+        with self.assertRaises(TimeoutError): await read_pass(c,.01,True,addresses=ADDRESSES[:2],chunk_pages=2)
     async def test_benchmark_aborts_mismatch(self):
         results=[]; pair=(('left','right'),('31.6.505.23',)*2)
         with patch('read_benchmark.readiness',new=AsyncMock(return_value={'agent':'left','partner':'right','version':'31.6.505.23'})),patch('read_benchmark.bind',new=AsyncMock(return_value=pair)),patch('read_benchmark.read_pass',new=AsyncMock(side_effect=[b'a'*4096,b'a'*4096,b'b'*4096,b'b'*4096,b'x'*4096])) as read:

@@ -111,6 +111,7 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
 
     async def receive(address):
         ack = False
+        parts = []
         while True:
             frame = await queue.get()
             if isinstance(frame, Exception):
@@ -127,7 +128,24 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
                 require(ack, 'Missing relay ACK')
             else:
                 require(cid == b'\x03\x04', 'Unexpected relay reply')
-            return decode(frame, address, partner, pilot=pilot, extended=extended, pages=chunk_pages)
+            if chunk_pages == 1:
+                return decode(frame, address, partner, pilot=pilot, extended=extended)
+            # A multi-page request may produce one large response or a stream
+            # of ordinary 256-byte responses. Never issue the next request
+            # until the entire current chunk is accounted for.
+            data_length = len(frame) - (22 if partner else 14)
+            if not parts and data_length == chunk_pages * PAGE:
+                data = decode(frame, address, partner, pages=chunk_pages)
+                if address == addresses[0]:
+                    logging.info('  Multi-page reply: one frame, %d data bytes', len(data))
+                return data
+            require(data_length == PAGE, f'Unexpected multi-page response length: frame={len(frame)}, data={data_length}, requested={chunk_pages*PAGE}')
+            expected = address + len(parts)*PAGE
+            parts.append(decode(frame, expected, partner))
+            if address == addresses[0]:
+                logging.info('  Multi-page reply: frame %d/%d, address=%#x, data=256 B', len(parts), chunk_pages, expected)
+            if len(parts) == chunk_pages:
+                return b''.join(parts)
 
     await asyncio.wait_for(client.start_notify(rx, notify), timeout)
     try:

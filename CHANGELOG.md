@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.19.0
+
+- Hardware benchmark confirmed 256-byte reads on both sides and early-exit scanning; the first 512-byte request returned a response with unexpected length.
+- Support either one combined frame or consecutive individually addressed 256-byte frames in the experimental benchmark. Log frame sizes and addresses, never raw flash data.
+- Require all requested pages in order before sending the next request. Abort on malformed, missing, duplicate or out-of-order frames.
+- Normal backup remains on 256-byte requests. Multi-page behavior is not yet hardware verified.
+
 ## 0.18.0 — 2026-12-10
 
 - Add bounded identity-sector read benchmark for 256, 512, 1024, 2048 and 4096-byte requests. Both sides must match the existing verified sector on two passes.

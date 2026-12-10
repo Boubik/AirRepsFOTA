@@ -71,3 +71,7 @@ Normal backups still use 256-byte requests. Connection attempts now use backend 
 ## Optional audio activity experiment
 
 On macOS select the earbuds as the current sound output, keep them out of your ears for this test, and append `--audio-keepalive` to the guarded backup command. This loops a very quiet generated audio signal with afplay, without altering system volume or sending RACE power commands. It stops on normal exit or Ctrl-C. Output routing and wakefulness cannot be verified, and playback may fail or be suppressed in the case. If the audio process fails, backup continues without it and logs a warning. This is not a verified keep-awake mechanism or FOTA power requirement. Do not combine it with check-only.
+
+### Multi-frame benchmark responses (0.19.0)
+
+The first hardware run passed both 256-byte baselines but rejected the 512-byte response length. The actual response layout was not captured. The benchmark now accepts either a single correctly sized frame or a sequence of consecutive 256-byte frames, with the same strict address, status, envelope and reference checks. It waits for every page before sending another request. Missing pages time out; malformed and duplicate replies stop the run. A failed larger read does not establish that other sizes work. For a focused retest use `--pages 2`; the baseline is still included. Normal backup behavior is unchanged.

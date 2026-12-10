@@ -2,7 +2,7 @@
 
 **Experimental native BLE diagnostics and read-only firmware backup for Airoha TWS earbuds.**
 
-Current development preview: **0.18.0** · [Changelog](CHANGELOG.md) · [Version history](docs/VERSIONS.md)
+Current development preview: **0.19.0** · [Changelog](CHANGELOG.md) · [Version history](docs/VERSIONS.md)
 
 > Not a firmware updater yet. No erase, flash programming, FOTA start/commit, reboot or recovery commands are implemented. Use only on your own devices. A verified backup does not establish a working restore path.
 
