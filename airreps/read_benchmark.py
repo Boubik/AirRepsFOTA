@@ -11,6 +11,7 @@ import time
 
 from airreps.airreps_fota import require
 from airreps.flash_probe import probe
+from airreps.devices import choose
 from airreps.guarded_backup import guard, readiness
 from airreps.range_backup import reference, bind, check_block
 from airreps.sector_backup import ADDRESSES, LARGE_ADDRESSES, PAGE, SIZE, read_pass
@@ -64,9 +65,9 @@ async def benchmark(client, timeout, refs, expected, sizes, results, *, addresse
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--address',required=True)
-    p.add_argument('--reference',required=True,type=Path)
-    p.add_argument('--out',required=True,type=Path,help='Existing backup directory used for advisory lock; no blocks saved')
+    p.add_argument('--address',help='BLE address or UUID; omit to select interactively')
+    p.add_argument('--reference',type=Path,default=Path('backups/identity-sector-01'))
+    p.add_argument('--out',type=Path,default=Path('backups/range-pilot-01'),help='Existing backup directory used for advisory lock; no blocks saved')
     p.add_argument('--pages',nargs='+',type=int,choices=(1,2,4,8,16,32,64,128),default=[2,4,8,16])
     p.add_argument('--timeout',type=float,default=10)
     a=p.parse_args(); logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s',datefmt='%H:%M:%S')
@@ -83,7 +84,8 @@ def main():
             if large:
                 expected = expected_window(a.out, refs)
                 logging.info('Large benchmark: verified local 32 KiB pilot window; 4 KiB baseline')
-            report=asyncio.run(probe(a.address,a.timeout,3,verifier=lambda c,t:benchmark(c,t,refs,expected,sizes,results,addresses=addresses,large=large)))
+            address=asyncio.run(choose(a.address))
+            report=asyncio.run(probe(address,a.timeout,3,verifier=lambda c,t:benchmark(c,t,refs,expected,sizes,results,addresses=addresses,large=large)))
         print(json.dumps(report,indent=2))
     except KeyboardInterrupt:
         print(json.dumps(dict(results=results,benchmark_complete=False,error='Cancelled',flash_allowed=False),indent=2)); return 130

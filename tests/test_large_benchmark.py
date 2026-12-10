@@ -67,6 +67,7 @@ class DefaultFastTests(unittest.TestCase):
         args=['guarded_backup.py','--address','abc','--reference','ref','--out','out']
         for flags, expected in (([],True),(['--fast-read'],True),(['--no-fast-read'],False),(['--check-only'],False)):
             resume=AsyncMock(return_value={'flash_allowed':False})
-            with patch('sys.argv',args+flags),patch('airreps.guarded_backup.reference',return_value={}),patch('airreps.guarded_backup.guard',return_value=contextlib.nullcontext()),patch('airreps.guarded_backup.resume',new=resume),contextlib.redirect_stdout(io.StringIO()):
+            with patch('sys.argv',args+flags),patch('airreps.guarded_backup.Path.is_file',return_value=True),patch('airreps.guarded_backup.reference',return_value={}),patch('airreps.guarded_backup.guard',return_value=contextlib.nullcontext()),patch('airreps.guarded_backup.resume',new=resume),contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(guarded_backup.main(),0)
             self.assertEqual(resume.await_args.kwargs['fast_read'],expected)
+            self.assertEqual(resume.await_args.kwargs['batch_blocks'],4 if expected else 1)

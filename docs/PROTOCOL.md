@@ -49,3 +49,8 @@ All 256/512/1024/2048/4096-byte request sizes passed two independent comparisons
 ### Larger request research (0.21.0)
 
 The page count is encoded in one byte. The new benchmark conservatively caps requests at 128 pages (32 KiB) and limits all larger reads to a previously verified 32 KiB pilot window. This does not establish the firmware's maximum page count, buffer capacity or supported relay size. Normal backup uses at most 16 pages per request and retains mixed-size cross-checking on the first new block of each connection. No firmware writes are enabled.
+
+
+### Grouping versus request size (0.22.0)
+
+A 32 KiB benchmark window with 4 KiB requests measured 22.689 KiB/s Agent and 18.276 KiB/s Partner in the better run. The 8 KiB request timed out twice before a complete result; 16/32 KiB were not tested. The hardware limit is unknown. Backup now defaults to groups of four contiguous 4 KiB requests per side/pass, not a 16 KiB request. This amortizes identity and notification setup overhead while retaining two full matching reads and identity checks at group boundaries. Grouped hardware performance is unverified.

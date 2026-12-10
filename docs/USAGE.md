@@ -100,3 +100,26 @@ python read_benchmark.py --address YOUR_DEVICE_ID --reference backups/identity-s
 With any request size above 16 pages, the tool uses the fixed 32 KiB pilot window 0x15000–0x1cfff and validates all eight existing checkpoints before connecting. It includes a 16-page (4 KiB) baseline and tests 32/64/128 pages (8/16/32 KiB), twice on each side against the same local data. All requested pages must arrive in order and match the reference. Larger sizes are NOT enabled in normal backup. Failure stops the benchmark and reports completed measurements; it does not rewrite checkpoints or retry a malformed response. Use a smaller size in a fresh run if needed. A 32 KiB cap is a conservative research limit, not a confirmed hardware maximum. The old identity-sector benchmark still works with --pages 2 4 8 16.
 
 The implementation now lives under `airreps/`, tests under `tests/`. Existing root scripts remain compatible entry points; `python -m airreps.guarded_backup` is equivalent. Backup paths remain relative to the working directory.
+
+
+## Simplified CLI and grouped backup (0.22.0)
+
+```sh
+python -m airreps --help
+python -m airreps devices
+python -m airreps probe
+python -m airreps identity
+python -m airreps backup
+```
+
+The launcher uses the existing default paths backups/identity-sector-01 and backups/range-pilot-01. Create identity only for a new backup; existing references are never overwritten. Backup resumes all remaining target-section blocks by default in the unified launcher. Use --limit-blocks 16 for a smaller session or --pilot-only for pilot coverage. Omitting --address opens an interactive BLE list: select a number, r to rescan or q to quit. Names and advertisements are hints, not identity verification. Noninteractive use requires an explicit address. Existing scripts and explicit path arguments remain accepted.
+
+Fast backup now groups up to four adjacent 4 KiB blocks in each pass (16 KiB total per side). Each request remains 4 KiB. The first new block of every BLE session is still cross-checked at 256 B and 4 KiB. Each group is read twice per side, compared in full, checked for role/identity changes, then split into the existing individual 4 KiB checkpoints. A failed group is discarded and a transport interruption may start a fresh session. No group crosses an address gap or saved checkpoint. Up to four unfinished blocks may need rereading after interruption. This is not a full atomic flash snapshot. Use --batch-blocks 1 for identity binding after each block, or --no-fast-read for original 256-byte single-block mode. Double reads are mandatory in all modes. Unknown validation failures stop the run.
+
+```sh
+python -m airreps backup --limit-blocks 16
+python -m airreps backup --batch-blocks 1
+python -m airreps benchmark --pages 32 --timeout 20
+```
+
+The first two 8 KiB hardware attempts timed out; 16 and 32 KiB were not reached. The benchmark now distinguishes a GATT write-ack timeout from a response timeout and reports the number of validated pages. It never saves new checkpoints. The exact Bleak service-discovery error observed after a transfer is retryable only through a new session with full readiness checks. Other unexpected Bleak errors remain fatal.

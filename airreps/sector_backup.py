@@ -96,7 +96,7 @@ async def identities(client, timeout):
 
 
 async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False, extended=False, chunk_pages=1, fast=False, large=False):
-    require(0 < len(addresses) <= (128 if large else 16) and all(allowed(a, pilot, extended) for a in addresses), 'Invalid read block')
+    require(0 < len(addresses) <= (128 if large else 64 if fast else 16) and all(allowed(a, pilot, extended) for a in addresses), 'Invalid read block')
     require(tuple(addresses) == tuple(range(addresses[0], addresses[0]+len(addresses)*PAGE, PAGE)), 'Noncontiguous read block')
     require(chunk_pages in ((1,2,4,8,16,32,64,128) if large else (1,2,4,8,16)) and len(addresses)%chunk_pages == 0, 'Invalid chunk size')
     for address in addresses[::chunk_pages]:
@@ -115,7 +115,10 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
         except ValueError as exc:
             queue.put_nowait(exc)
 
+    received = 0
+
     async def receive(address):
+        nonlocal received
         ack = False
         parts = []
         while True:
@@ -135,19 +138,23 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
             else:
                 require(cid == b'\x03\x04', 'Unexpected relay reply')
             if chunk_pages == 1:
-                return decode(frame, address, partner, pilot=pilot, extended=extended)
+                data = decode(frame, address, partner, pilot=pilot, extended=extended)
+                received = 1
+                return data
             # A multi-page request may produce one large response or a stream
             # of ordinary 256-byte responses. Never issue the next request
             # until the entire current chunk is accounted for.
             data_length = len(frame) - (22 if partner else 14)
             if not parts and data_length == chunk_pages * PAGE:
                 data = decode(frame, address, partner, pilot=pilot, extended=extended, pages=chunk_pages, fast=fast, large=large)
+                received = chunk_pages
                 if address == addresses[0] and not fast and not large:
                     logging.info('  Multi-page reply: one frame, %d data bytes', len(data))
                 return data
             require(data_length == PAGE, f'Unexpected multi-page response length: frame={len(frame)}, data={data_length}, requested={chunk_pages*PAGE}')
             expected = address + len(parts)*PAGE
             parts.append(decode(frame, expected, partner, pilot=pilot, extended=extended))
+            received = len(parts)
             if address == addresses[0] and not fast and not large:
                 logging.info('  Multi-page reply: frame %d/%d, address=%#x, data=256 B', len(parts), chunk_pages, expected)
             if len(parts) == chunk_pages:
@@ -159,11 +166,14 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
         for address in addresses[::chunk_pages]:
             if not client.is_connected:
                 raise ConnectionError('Disconnected before page read')
+            received = 0
+            phase = 'write acknowledgement'
             try:
                 await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot, extended=extended, pages=chunk_pages, fast=fast, large=large), response=True), timeout)
+                phase = 'response'
                 pages.append(await asyncio.wait_for(receive(address), timeout))
             except TimeoutError as exc:
-                raise TimeoutError(f'Page {address:#x}, partner={partner}: timed out') from exc
+                raise TimeoutError(f'Page {address:#x}, partner={partner}: {phase} timed out; validated {received}/{chunk_pages} pages') from exc
         data = b''.join(pages)
     except BaseException:
         # Preserve the original validation/transport failure if cleanup also fails.

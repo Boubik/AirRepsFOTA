@@ -2,6 +2,14 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.22.0
+
+- Default fast backup to groups of up to four contiguous 4 KiB blocks (16 KiB per side per pass), with a maximum 4 KiB per individual request. First block of each connection still cross-checks 256 B against 4 KiB. Two full passes per side, intermediate role checks, final identity binding and individual hashed checkpoints remain mandatory.
+- Add `--batch-blocks 1` for per-block checks; `--no-fast-read` defaults to single-block mode. A failed group is not published; prior checkpoints remain compatible.
+- Retry the exact observed Bleak missing-service-discovery error in a fresh session. Report original transport error and partial-page counts on timeouts.
+- Add interactive BLE selection, default backup paths, and unified `python -m airreps` command launcher.
+- Consolidate version history into this changelog. Large hardware benchmark confirmed 4 KiB requests but 8 KiB timed out twice; 16/32 KiB untested. Grouped backup is locally tested; hardware verification pending.
+
 ## 0.21.0
 
 - Default guarded backup to 4 KiB reads with first-block mixed-size cross-check on every session. Use `--no-fast-read` for the original 256-byte mode; `--fast-read` still works.
@@ -9,6 +17,8 @@ Development previews only. No version listed here implements a verified firmware
 - Move implementation to `airreps/` and all tests to `tests/`. Preserve existing CLI scripts as thin wrappers; module invocation also works.
 - Add bounds, split and combined response, missing frame, reference-integrity, whole-window and default-mode regression tests.
 - Hardware verification of full-range fast backup and new benchmark sizes remains pending. No firmware update commands.
+- Snapshot: [`8f4f888`](https://github.com/Boubik/AirRepsFOTA/tree/8f4f888df2f093209bec7cfd100265c1431a0cbf).
+
 
 ## 0.20.0
 
@@ -16,6 +26,8 @@ Development previews only. No version listed here implements a verified firmware
 - Add opt-in `--fast-read` to guarded backup. First new block in each BLE session cross-checks 256 B against 4 KiB requests; subsequent blocks use two 4 KiB requests per side.
 - Restrict fast backup reads to aligned, allowlisted 4 KiB blocks. Keep per-frame address/status validation, identity checks, checkpoint integrity and reconnect policy. No automatic downgrade after validation failure.
 - Existing checkpoints remain compatible. Full-range fast reading is not yet verified on hardware. Firmware writes remain disabled.
+- Snapshot: [`6a0eff0`](https://github.com/Boubik/AirRepsFOTA/tree/6a0eff06dd6aa8e3d9fadd1e66c8fab97004e083).
+
 
 ## 0.19.0
 
@@ -23,6 +35,8 @@ Development previews only. No version listed here implements a verified firmware
 - Support either one combined frame or consecutive individually addressed 256-byte frames in the experimental benchmark. Log frame sizes and addresses, never raw flash data.
 - Require all requested pages in order before sending the next request. Abort on malformed, missing, duplicate or out-of-order frames.
 - Normal backup remains on 256-byte requests. Multi-page behavior is not yet hardware verified.
+- Snapshot: [`0f3ec7d`](https://github.com/Boubik/AirRepsFOTA/tree/0f3ec7d6c92d4551b3a2077c348d56f73bb909b3).
+
 
 ## 0.18.0 — 2026-12-10
 
@@ -31,76 +45,80 @@ Development previews only. No version listed here implements a verified firmware
 - Reuse readiness within a session and combine adjacent identity checks without dropping block-boundary verification.
 - Add opt-in macOS audio activity experiment; no unverified RACE power command.
 - Preserve 256-byte normal backup reads, checkpoints and fail-closed validation. Hardware performance and audio effect remain unverified.
+- Snapshot: [`53179d4`](https://github.com/Boubik/AirRepsFOTA/tree/53179d428470ee5e4b49d01ac172ce2b6c6a2795).
 
-## [0.17.0] — 2026-12-10
+
+## 0.17.0 — 2026-12-10
 
 - Reorganize documentation into quick start, usage, protocol notes, roadmap and historical development notes.
 - Reconstruct version history for all public snapshots and document pre-repository prototypes.
 - Use targeted BLE discovery that returns when the selected device is found; retain the 10-second upper bound and existing connection retry policy.
 - Give case-opening guidance during scan/reconnect. This is an observed workaround, not a verified keep-awake command.
 - Add scan-policy regression coverage and a version marker. Checkpoints and read verification remain unchanged.
+- Snapshot: [`97df05f`](https://github.com/Boubik/AirRepsFOTA/tree/97df05f1e5286fee3c0827fb26745149b1a92fda).
 
-## [0.16.0] — 2026-12-10
+
+## 0.16.0 — 2026-12-10
 
 - Handle exact Bleak disconnected error; experimental battery role-0 probe and offline backup audit.
 - Snapshot: [`e5d5b53`](https://github.com/Boubik/AirRepsFOTA/commit/e5d5b53ea6d460966aa7a2ef6b30676e5747421d).
 
-## [0.15.0] — 2026-12-10
+## 0.15.0 — 2026-12-10
 
 - Bounded same-link retry for exact initial identity relay NACK; case arrangement observations.
 - Snapshot: [`7fb2db7`](https://github.com/Boubik/AirRepsFOTA/commit/7fb2db70c66ea910cf183259df4b6805c76398c0).
 
-## [0.14.0] — 2026-12-10
+## 0.14.0 — 2026-12-10
 
 - Two-check TWS readiness gate, check-only mode and bounded fresh-session retry for exact identity relay 0xff rejection.
 - Snapshot: [`e0cf0bf`](https://github.com/Boubik/AirRepsFOTA/commit/e0cf0bf780416e2f407d5fd3ea2e08b71be10b26).
 
-## [0.13.0] — 2026-12-10
+## 0.13.0 — 2026-12-10
 
 - Named diagnostic failures and explicit relay status codes; fail-closed validation.
 - Snapshot: [`e874d47`](https://github.com/Boubik/AirRepsFOTA/commit/e874d476ed2c214b7ab441ad20a7226f673d2f24).
 
-## [0.12.0] — 2026-12-10
+## 0.12.0 — 2026-12-10
 
 - Three default connect attempts and reconnect sessions; scoped/full discovery alternation; Windows POSIX guard handling.
 - Snapshot: [`ee108bb`](https://github.com/Boubik/AirRepsFOTA/commit/ee108bb33df706ed0e4388990f860526374d447d).
 
-## [0.11.0] — 2026-12-10
+## 0.11.0 — 2026-12-10
 
 - Progress logging and opt-in .153 destination-section backup (501 additional 4 KiB blocks); preserved pilot checkpoints.
 - Snapshot: [`8152a67`](https://github.com/Boubik/AirRepsFOTA/commit/8152a67fd906baa48b53b53cd47655e24d892115).
 
-## [0.10.0] — 2026-12-10
+## 0.10.0 — 2026-12-10
 
 - Guarded resume, bounded transport reconnects, POSIX output lock and macOS idle-sleep protection.
 - Snapshot: [`0cbe837`](https://github.com/Boubik/AirRepsFOTA/commit/0cbe837dc8f751b1d69c01b0c75d4987063c023e).
 
-## [0.9.0] — 2026-12-10
+## 0.9.0 — 2026-12-10
 
 - Resumable 64 KiB range pilot with verified block checkpoints and live identity binding.
 - Snapshot: [`0cce4c5`](https://github.com/Boubik/AirRepsFOTA/commit/0cce4c55b1d37a45f21ebba83adc3387381a36d4).
 
-## [0.8.0] — 2026-12-10
+## 0.8.0 — 2026-12-10
 
 - Two-pass 4 KiB identity-sector backup on both sides; local binary files and manifest.
 - Snapshot: [`a530bb0`](https://github.com/Boubik/AirRepsFOTA/commit/a530bb0784fd25a8bcf16b6e0a9c6dd22a111698).
 
-## [0.7.0] — 2026-12-10
+## 0.7.0 — 2026-12-10
 
 - Partner flash page via TWS relay; exact ACK and nested response validation.
 - Snapshot: [`772a0fa`](https://github.com/Boubik/AirRepsFOTA/commit/772a0fa3dd4d66cc76153a0170aeb84e7b1e15ee).
 
-## [0.6.0] — 2026-12-10
+## 0.6.0 — 2026-12-10
 
 - Fixed 256-byte Agent flash identity-page probe; two reads with address and identity checks.
 - Snapshot: [`b530cde`](https://github.com/Boubik/AirRepsFOTA/commit/b530cde957d2a1a07f5f1a913fdf84dadadc56c2).
 
-## [0.5.0] — 2026-12-10
+## 0.5.0 — 2026-12-10
 
 - Offline TWS preflight: re-decode recorded replies, verify package/side mapping and candidate partition capacity and overlap.
 - Snapshot: [`20ed166`](https://github.com/Boubik/AirRepsFOTA/commit/20ed16619027494a8ca352d05c8b4c1ca193f724).
 
-## [0.4.0] — 2026-12-10
+## 0.4.0 — 2026-12-10
 
 - First public snapshot: strict package parser, native BLE diagnostics, verified direct and relayed S505 identity/version/partition/state queries.
 - Snapshot: [`d4ab2e3`](https://github.com/Boubik/AirRepsFOTA/commit/d4ab2e3dc665336d482c44fe1abce14fff0d0906).
@@ -122,19 +140,4 @@ Development previews only. No version listed here implements a verified firmware
 
 ## Versioning
 
-Version labels retrospectively map to the original public commits (0.4.0–0.16.0). They are not claims of prior GitHub releases. See [version index](docs/VERSIONS.md). The 0.x series remains experimental and must not be treated as a production updater.
-
-[0.17.0]: https://github.com/Boubik/AirRepsFOTA/commits/main
-[0.4.0]: https://github.com/Boubik/AirRepsFOTA/tree/d4ab2e3dc665336d482c44fe1abce14fff0d0906
-[0.5.0]: https://github.com/Boubik/AirRepsFOTA/tree/20ed16619027494a8ca352d05c8b4c1ca193f724
-[0.6.0]: https://github.com/Boubik/AirRepsFOTA/tree/b530cde957d2a1a07f5f1a913fdf84dadadc56c2
-[0.7.0]: https://github.com/Boubik/AirRepsFOTA/tree/772a0fa3dd4d66cc76153a0170aeb84e7b1e15ee
-[0.8.0]: https://github.com/Boubik/AirRepsFOTA/tree/a530bb0784fd25a8bcf16b6e0a9c6dd22a111698
-[0.9.0]: https://github.com/Boubik/AirRepsFOTA/tree/0cce4c55b1d37a45f21ebba83adc3387381a36d4
-[0.10.0]: https://github.com/Boubik/AirRepsFOTA/tree/0cbe837dc8f751b1d69c01b0c75d4987063c023e
-[0.11.0]: https://github.com/Boubik/AirRepsFOTA/tree/8152a67fd906baa48b53b53cd47655e24d892115
-[0.12.0]: https://github.com/Boubik/AirRepsFOTA/tree/ee108bb33df706ed0e4388990f860526374d447d
-[0.13.0]: https://github.com/Boubik/AirRepsFOTA/tree/e874d476ed2c214b7ab441ad20a7226f673d2f24
-[0.14.0]: https://github.com/Boubik/AirRepsFOTA/tree/e0cf0bf780416e2f407d5fd3ea2e08b71be10b26
-[0.15.0]: https://github.com/Boubik/AirRepsFOTA/tree/7fb2db70c66ea910cf183259df4b6805c76398c0
-[0.16.0]: https://github.com/Boubik/AirRepsFOTA/tree/e5d5b53ea6d460966aa7a2ef6b30676e5747421d
+This changelog is the canonical version history, including links to historical commits. Versions 0.1–0.3 predate GitHub. Historical tags can be created with `python tools/tag_history.py` and published using `--push`. The script refuses conflicting local tags and never force-pushes. See [GitHub tags](https://github.com/Boubik/AirRepsFOTA/tags) for published tags. No production updater release exists.

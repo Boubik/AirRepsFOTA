@@ -16,7 +16,9 @@
 - [x] Verify early-exit scan and larger read sizes on the identity sector of both earbuds.
 - [x] Implement default 4 KiB backup reads with per-session cross-check and 256-byte opt-out.
 - [x] Implement separate 8–32 KiB benchmark against verified checkpoints.
-- [ ] Verify larger benchmark sizes on hardware.
+- [ ] Investigate 8 KiB timeouts with partial-page diagnostics; larger sizes untested.
+- [x] Implement default grouped backup and interactive device selection.
+- [ ] Verify grouped backup on hardware.
 - [ ] Verify extended fast backup and optional audio activity on hardware.
 - [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
 - [ ] Corroborate TWS FOTA transaction semantics and upgrade path.

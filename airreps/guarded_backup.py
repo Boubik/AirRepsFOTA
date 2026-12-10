@@ -17,6 +17,7 @@ from airreps.flash_probe import probe
 from airreps.range_backup import BLOCKS, TARGET_BLOCKS, check_block, reference, run, bind, SIZE
 from airreps.sector_backup import RelayReadinessError
 from airreps.audio_keepalive import audio_keepalive
+from airreps.devices import choose
 
 
 @contextmanager
@@ -71,7 +72,8 @@ def recoverable(exc):
         from bleak.exc import BleakError
     except ImportError:
         BleakError = ()
-    if isinstance(exc, BleakError) and str(exc).strip().casefold() == 'disconnected':
+    if isinstance(exc, BleakError) and str(exc).strip().casefold() in (
+            'disconnected', 'service discovery has not been performed yet'):
         return True
     return type(exc) is RuntimeError and isinstance(exc.__cause__, (TimeoutError, ConnectionError))
 
@@ -102,7 +104,8 @@ async def readiness(client, timeout, refs):
                 readiness_verified=True, readiness_attempts=attempt, flash_allowed=False)
 
 
-async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3, check_only=False, fast_read=True):
+async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3, check_only=False, fast_read=True, batch_blocks=1):
+    require(batch_blocks in (1,2,4) and (fast_read or batch_blocks == 1), 'Batching requires fast reads (1, 2 or 4 blocks)')
     require(1 <= connect_attempts <= 5, 'Invalid connection attempt limit')
     blocks = TARGET_BLOCKS if extended else BLOCKS
     started = time.monotonic()
@@ -119,7 +122,7 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
             return dict(blocks_verified=done, new_blocks=done-baseline, bytes_per_side=done*SIZE,
                         pilot_complete=progress(root, refs)==len(BLOCKS), reconnects=failures,
                         target_sections_complete=extended and done==len(blocks),
-                        elapsed_seconds=round(time.monotonic()-started, 2), fast_read=fast_read,
+                        elapsed_seconds=round(time.monotonic()-started, 2), fast_read=fast_read, batch_blocks=batch_blocks,
                         full_backup_verified=False, flash_allowed=False)
         try:
             async def verify_session(client, reply_timeout):
@@ -127,7 +130,7 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
                 if check_only:
                     return ready
                 initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
-                return await run(client, reply_timeout, root, refs, target-done, extended=extended, initial=initial, fast_read=fast_read)
+                return await run(client, reply_timeout, root, refs, target-done, extended=extended, initial=initial, fast_read=fast_read, batch_blocks=batch_blocks)
             result = await probe(address, timeout, connect_attempts, verifier=verify_session)
             if check_only:
                 return dict(result, blocks_verified=done, new_blocks=0, reconnects=failures,
@@ -141,16 +144,16 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
             failures += 1
             delay = min(5*2**(failures-1),30)
             logging.warning('%s; %d/%d saved. Fresh session %d/%d in %ds. If asleep, close the case briefly and reopen during the next scan.',
-                            'Partner relay rejected (0xff)' if isinstance(exc, RelayReadinessError) else 'Transport interrupted',
+                            'Partner relay rejected (0xff)' if isinstance(exc, RelayReadinessError) else f'Transport interrupted ({type(exc).__name__}: {exc})',
                             done,len(blocks),failures,reconnects,delay)
             await asyncio.sleep(delay)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--address',required=True)
-    p.add_argument('--reference',required=True,type=Path)
-    p.add_argument('--out',required=True,type=Path)
+    p.add_argument('--address',help='BLE address or UUID; omit to select interactively')
+    p.add_argument('--reference',type=Path,default=Path('backups/identity-sector-01'))
+    p.add_argument('--out',type=Path,default=Path('backups/range-pilot-01'))
     p.add_argument('--limit-blocks',type=int,default=16)
     p.add_argument('--target-sections',action='store_true',help='Read only inspected .153 destination ranges (excluding separate identity sector)')
     p.add_argument('--timeout',type=float,default=20)
@@ -158,17 +161,22 @@ def main():
     p.add_argument('--reconnects',type=int,default=3,help='Extra sessions after classified transport failures (default: 3)')
     p.add_argument('--check-only',action='store_true',help='Verify both earbuds twice without reading backup ranges or saving blocks')
     p.add_argument('--fast-read',action=argparse.BooleanOptionalAction,default=True,help='Default 4 KiB reads; use --no-fast-read for 256 B')
+    p.add_argument('--batch-blocks',type=int,choices=(1,2,4),default=None,help='Default 4 contiguous blocks in fast mode; 1 for per-block identity checks')
     p.add_argument('--audio-keepalive',action='store_true',help='macOS only: experimental quiet audio stream to current default output')
     p.add_argument('--verbose',action='store_true')
     a=p.parse_args(); logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
     if not a.verbose: logging.getLogger('airreps').setLevel(logging.WARNING)
     try:
         require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10 and 1<=a.connect_attempts<=5,'Invalid limits')
+        require((a.reference/'manifest.json').is_file(), 'Missing identity reference; run python -m airreps identity first')
         refs=reference(a.reference)
+        batch_blocks = a.batch_blocks if a.batch_blocks is not None else (4 if a.fast_read and not a.check_only else 1)
+        require(batch_blocks == 1 or (a.fast_read and not a.check_only), 'Batching requires fast backup')
         require(not (a.audio_keepalive and a.check_only), 'Audio keepalive is for backup, not check-only')
         with guard(a.out), audio_keepalive(a.audio_keepalive):
             logging.info('Battery/lid/charging telemetry unavailable: check manually. For tested S505, try both buds in open, unplugged case; keep Mac awake. Read-only.')
-            result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only,fast_read=a.fast_read and not a.check_only))
+            address=asyncio.run(choose(a.address))
+            result=asyncio.run(resume(address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only,fast_read=a.fast_read and not a.check_only,batch_blocks=batch_blocks))
         print(json.dumps(result,indent=2))
     except KeyboardInterrupt:
         print('Cancelled; verified checkpoints retained.',file=sys.stderr); return 130

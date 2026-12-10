@@ -21,7 +21,8 @@ HISTORY = {
     "v0.17.0": "97df05f1e5286fee3c0827fb26745149b1a92fda",
     "v0.18.0": "53179d428470ee5e4b49d01ac172ce2b6c6a2795",
     "v0.19.0": "0f3ec7d6c92d4551b3a2077c348d56f73bb909b3",
-    "v0.20.0": "6a0eff06dd6aa8e3d9fadd1e66c8fab97004e083"
+    "v0.20.0": "6a0eff06dd6aa8e3d9fadd1e66c8fab97004e083",
+    "v0.21.0": "8f4f888df2f093209bec7cfd100265c1431a0cbf"
 }
 
 

@@ -1,0 +1,73 @@
+"""Friendly command launcher; individual legacy entry points remain available."""
+import argparse
+import asyncio
+import importlib
+from pathlib import Path
+import sys
+
+from airreps.devices import choose
+
+COMMANDS = {
+    'devices': ('devices', 'List nearby BLE devices'),
+    'identity': ('sector_backup', 'Create the initial identity-sector backup'),
+    'backup': ('guarded_backup', 'Resume verified target-section backup'),
+    'benchmark': ('read_benchmark', 'Measure read throughput against existing backup'),
+    'probe': ('airreps_fota', 'Read both earbud identities and firmware versions'),
+    'battery': ('telemetry', 'Experimental battery query'),
+    'audit': ('backup_audit', 'Audit local backup against firmware pair'),
+    'inspect': ('airreps_fota', 'Inspect a local firmware package'),
+    'preflight': ('preflight', 'Offline firmware compatibility checks'),
+}
+
+
+def main():
+    p = argparse.ArgumentParser(prog='python -m airreps', description='AirRepsFOTA — experimental read-only research toolkit', epilog='First run: identity. Then backup. No firmware writes are implemented.')
+    p.add_argument('command', nargs='?', choices=COMMANDS, help='; '.join(f'{k}: {v[1]}' for k,v in COMMANDS.items()))
+    p.add_argument('--version', action='store_true')
+    args = sys.argv[1:]
+    if not args or args[0] in ('-h','--help','--version'):
+        a = p.parse_args(args)
+        if a.version:
+            print((Path(__file__).resolve().parent.parent/'VERSION').read_text().strip())
+        else:
+            p.print_help()
+        return 0
+    if args[0] not in COMMANDS:
+        p.error('Unknown command: '+args[0])
+    command, rest = args[0], args[1:]
+    def has(flag):
+        return any(x == flag or x.startswith(flag+'=') for x in rest)
+    if '-h' not in rest and '--help' not in rest:
+        try:
+            if command in ('identity','probe','battery') and not has('--address'):
+                rest += ['--address',asyncio.run(choose())]
+            if command == 'identity':
+                if not has('--out'):
+                    Path('backups').mkdir(exist_ok=True)
+                    rest += ['--out','backups/identity-sector-01']
+            if command == 'backup':
+                if not has('--target-sections') and not has('--pilot-only'):
+                    rest += ['--target-sections']
+                if not has('--limit-blocks'):
+                    rest += ['--limit-blocks','16' if has('--pilot-only') else '501']
+                rest = [x for x in rest if x != '--pilot-only']
+        except KeyboardInterrupt:
+            return 130
+        except Exception as exc:
+            print(f'ERROR: {exc}',file=sys.stderr)
+            return 1
+    if command in ('probe','inspect'):
+        if command == 'probe' and '--inventory' not in rest and '--tws' not in rest:
+            rest += ['--tws']
+        rest = [command]+rest
+    mod = importlib.import_module('airreps.'+COMMANDS[command][0])
+    old = sys.argv
+    try:
+        sys.argv = ['python -m airreps '+command]+rest
+        return mod.main()
+    finally:
+        sys.argv = old
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

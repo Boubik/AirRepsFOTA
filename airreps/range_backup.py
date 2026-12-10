@@ -83,7 +83,8 @@ async def bind(client, timeout, refs, *, expected=None):
     return initial
 
 
-async def run(client, timeout, root, refs, limit, *, extended=False, initial=None, fast_read=False):
+async def run(client, timeout, root, refs, limit, *, extended=False, initial=None, fast_read=False, batch_blocks=1):
+    require(batch_blocks in (1,2,4) and (fast_read or batch_blocks == 1), 'Batching requires fast reads (1, 2 or 4 blocks)')
     blocks = TARGET_BLOCKS if extended else BLOCKS
     if initial is None:
         logging.info('Checking live identities against reference backup')
@@ -99,13 +100,18 @@ async def run(client, timeout, root, refs, limit, *, extended=False, initial=Non
     created = 0
     started = time.monotonic()
     logging.info('Validated %d/%d local checkpoints; starting up to %d new blocks', len(done), len(blocks), limit)
-    for start in blocks:
-        if start in done: continue
-        if created >= limit: break
-        logging.info('Block %d/%d at %#x: reading 4 KiB per side twice', len(done)+1, len(blocks), start)
-        addresses = tuple(range(start, start+SIZE, PAGE))
-        images = {}
+    pending = [a for a in blocks if a not in done][:limit]
+    while pending:
+        start = pending.pop(0)
+        group = [start]
         crosscheck = fast_read and created == 0
+        # The first new block always uses the original mixed-size cross-check.
+        # Never batch across a gap or an existing checkpoint.
+        while not crosscheck and pending and len(group) < batch_blocks and pending[0] == group[-1]+SIZE:
+            group.append(pending.pop(0))
+        logging.info('Block %d/%d at %#x: reading %d KiB per side twice (%d checkpoints)', len(done)+1, len(blocks), start, len(group)*SIZE//1024, len(group))
+        addresses = tuple(range(start, start+len(group)*SIZE, PAGE))
+        images = {}
         if crosscheck:
             logging.info('  First new block: cross-check 256 B against 4 KiB reads on both sides')
         for i, side in enumerate(initial[0]):
@@ -120,12 +126,16 @@ async def run(client, timeout, root, refs, limit, *, extended=False, initial=Non
             images[side] = first
         logging.info('  Rechecking identity and saving checkpoint')
         require(await bind(client, timeout, refs, expected=initial) == initial, 'Identity changed during block')
-        done[start] = save_block(root, start, refs, images, extended=extended)
-        created += 1
+        # No checkpoint in this group is published before both passes and
+        # the final identity binding agree. Store original 4 KiB checkpoints.
+        for j, block in enumerate(group):
+            slices = {side: data[j*SIZE:(j+1)*SIZE] for side,data in images.items()}
+            done[block] = save_block(root, block, refs, slices, extended=extended)
+            created += 1
         elapsed = max(time.monotonic()-started, 0.001)
         remaining = min(len(blocks)-len(done), limit-created)
-        logging.info('Verified block %#x (%d/%d, %.1f%%); %.2f KiB/s saved (both sides), batch ETA ~%.0fs',
-                     start, len(done), len(blocks), 100*len(done)/len(blocks),
+        logging.info('Verified through block %#x (%d/%d, %.1f%%); %.2f KiB/s saved (both sides), batch ETA ~%.0fs',
+                     group[-1], len(done), len(blocks), 100*len(done)/len(blocks),
                      created*SIZE*2/1024/elapsed, remaining*elapsed/created)
     return dict(blocks_verified=len(done), new_blocks=created, bytes_per_side=len(done)*SIZE,
                 pilot_complete=all(b in done for b in BLOCKS),
