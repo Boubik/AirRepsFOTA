@@ -66,6 +66,14 @@ def recoverable(exc):
         return False
     if isinstance(exc, (TimeoutError, ConnectionError)):
         return True
+    # Bleak CoreBluetooth emits this exact error when the link drops.
+    # Do not classify arbitrary Bleak/protocol errors as disconnects.
+    try:
+        from bleak.exc import BleakError
+    except ImportError:
+        BleakError = ()
+    if isinstance(exc, BleakError) and str(exc).strip().casefold() == 'disconnected':
+        return True
     return type(exc) is RuntimeError and isinstance(exc.__cause__, (TimeoutError, ConnectionError))
 
 

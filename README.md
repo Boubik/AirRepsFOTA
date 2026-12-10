@@ -170,6 +170,20 @@ For now, prefer both buds in the open, unplugged case and recharge between backu
 
 On an exact 0xff rejection during the initial read-only readiness check, the guarded backup now retains the BLE connection for up to three readiness attempts (3s and 6s delays), each restarting the identity check. If the notification cleanup failed, the retry permission is revoked. Other errors are not retried on the same link. The second stability check must succeed without a same-link retry; a classified failure may use the existing bounded fresh-session policy. A readiness pass is not a promise of stable transfer, and no firmware write commands are enabled. Check-only mode reports that no new blocks will be saved and returns the number of initial readiness attempts.
 
+## Battery research and offline backup audit (v0.16 development)
+
+The latest backup reached 46/501 blocks before CoreBluetooth raised `BleakError: disconnected`. Guarded backup now classifies that exact Bleak error as a retryable transport interruption, using the existing fresh-session budget. Other Bleak errors remain fatal.
+
+The experimental `telemetry.py --address YOUR_DEVICE_ID` reads only RACE battery role 0 with command 0x0CD6, after validating both identities. The response layout is described in [hyper_headset's Bluetooth code](https://docs.rs/hyper_headset/latest/src/hyper_headset/bluetooth.rs.html), and a matching unsolicited 100% notification was observed on our S505. The query itself and role mapping are not yet confirmed on the S505. The tool requires an explicit success ACK before accepting an indication, takes two samples and checks roles afterward. Left/right/case battery mapping, charging, lid and temperature are deliberately unknown. Do not run this concurrently with a backup. No power-readiness or update permission is inferred.
+
+After stopping a backup, audit its checkpoint coverage offline:
+
+```sh
+python backup_audit.py --reference backups/identity-sector-01 --out backups/range-pilot-01 /path/to/left.bin /path/to/right.bin
+```
+
+Supply the original .153 filenames. The audit validates package and checkpoint integrity, checks coverage of every target section, and computes original/target section hashes where complete. It supports partial coverage; it never connects to hardware, exports raw data or claims a recoverable/atomic/full-flash backup. Do not run it concurrently with another process modifying the backup directory. All write/update operations remain disabled.
+
 ## Tests
 
 ```sh
