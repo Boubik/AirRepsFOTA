@@ -18,3 +18,4 @@ probe*.json
 inventory*.json
 tws*.json
 preflight*.json
+flash-probe*.json

@@ -69,6 +69,17 @@ On the tested S505 pair, record 0 has 1,814,528 bytes and does not overlap the p
 
 Keep diagnostic JSON and preflight reports local; they can contain device-derived metadata. No firmware binaries or private logs are committed.
 
+
+## Experimental flash read (v0.6 development)
+
+```sh
+python flash_probe.py --address YOUR_DEVICE_ID
+```
+
+This narrowly scoped experiment sends the RACE storage-page read request (0x0403, storage type 0) for the single 256-byte page at 0x14800 on the directly connected Agent. It checks model and side metadata, requires two matching reads, and checks reported Agent/Partner identities before and after. Only a digest and verification flags are printed; raw flash contents are not saved. No arbitrary addresses, Partner flash reads, retries after a read failure, or mutating commands are exposed.
+
+The packet format is documented by [RACE Toolkit's packet definitions](https://github.com/auracast-research/race-toolkit/blob/main/librace/packets.py). The address and marker offsets come from the analyzed S505 .153/.190 packages. Their presence on the installed .23 firmware and support for this command have not yet been verified on real hardware. A rejection or timeout should stop the experiment, not trigger another command or a firmware update. Even a successful read does not establish that the complete flash is readable or recoverable.
+
 ## Tests
 
 ```sh
@@ -87,6 +98,8 @@ The public suite includes simulated BLE responses and a replay of the successful
 - [x] Offline capacity and destination-overlap assessment
 - [ ] Independently corroborate partition and state semantics
 - [ ] Verify supported upgrade path and recovery mechanism
+- [x] Fixed-page Agent read implementation and offline tests
+- [ ] Verify fixed-page Agent read on hardware
 - [ ] Read-only backup and verification of both units
 - [ ] Offline simulation of the documented TWS update process
 - [ ] Real FOTA only after the above gates have been verified
