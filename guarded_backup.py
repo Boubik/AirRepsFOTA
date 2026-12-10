@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guarded, resumable read-only 64 KiB backup. No firmware update commands."""
+"""Guarded, resumable read-only S505 backup. No firmware update commands."""
 import argparse
 import asyncio
 from contextlib import contextmanager
@@ -10,10 +10,11 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 from airreps_fota import require
 from flash_probe import probe
-from range_backup import BLOCKS, check_block, reference, run, SIZE
+from range_backup import BLOCKS, TARGET_BLOCKS, check_block, reference, run, SIZE
 
 
 @contextmanager
@@ -28,13 +29,14 @@ def guard(root):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise ValueError('Another guarded backup is active') from exc
-        require(shutil.disk_usage(root).free >= 1024*1024, 'Insufficient free disk space')
+        require(shutil.disk_usage(root).free >= 16*1024*1024, 'Insufficient free disk space')
         child = None
         if sys.platform == 'darwin':
             child = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if child.poll() is not None:
                 raise RuntimeError('Could not prevent idle sleep')
+            logging.info('macOS idle-sleep protection enabled')
         try:
             yield
         finally:
@@ -43,9 +45,9 @@ def guard(root):
                 child.wait()
 
 
-def progress(root, refs):
+def progress(root, refs, *, extended=False):
     count = 0
-    for start in BLOCKS:
+    for start in (TARGET_BLOCKS if extended else BLOCKS):
         path = root/f'{start:06x}'
         if path.exists() or path.is_symlink():
             check_block(path, start, refs)
@@ -62,27 +64,32 @@ def recoverable(exc):
     return type(exc) is RuntimeError and isinstance(exc.__cause__, (TimeoutError, ConnectionError))
 
 
-async def resume(address, timeout, root, refs, limit, reconnects):
-    baseline = progress(root, refs)
-    target = min(len(BLOCKS), baseline + limit)
+async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False):
+    blocks = TARGET_BLOCKS if extended else BLOCKS
+    started = time.monotonic()
+    baseline = progress(root, refs, extended=extended)
+    target = min(len(blocks), baseline + limit)
+    logging.info('Local checkpoints: %d/%d; session target: %d/%d', baseline, len(blocks), target, len(blocks))
     failures = 0
     while True:
-        done = progress(root, refs)
+        done = progress(root, refs, extended=extended)
         if done >= target:
             return dict(blocks_verified=done, new_blocks=done-baseline, bytes_per_side=done*SIZE,
-                        pilot_complete=done==len(BLOCKS), reconnects=failures,
+                        pilot_complete=progress(root, refs)==len(BLOCKS), reconnects=failures,
+                        target_sections_complete=extended and done==len(blocks),
+                        elapsed_seconds=round(time.monotonic()-started, 2),
                         full_backup_verified=False, flash_allowed=False)
         try:
-            await probe(address, timeout, 2, verifier=lambda c,t:run(c,t,root,refs,target-done))
-            require(progress(root, refs) > done, 'Backup made no progress')
+            await probe(address, timeout, 2, verifier=lambda c,t:run(c,t,root,refs,target-done,extended=extended))
+            require(progress(root, refs, extended=extended) > done, 'Backup made no progress')
         except Exception as exc:
-            done = progress(root, refs)
+            done = progress(root, refs, extended=extended)
             if not recoverable(exc) or failures >= reconnects:
-                logging.error('Stopped with %d/%d verified blocks: %s: %s',done,len(BLOCKS),type(exc).__name__,exc)
+                logging.error('Stopped with %d/%d verified blocks: %s: %s',done,len(blocks),type(exc).__name__,exc)
                 raise
             failures += 1
             delay = min(5*2**(failures-1),30)
-            logging.warning('Transport interrupted; %d/%d saved. Reconnect %d/%d in %ds. Keep lid open and both buds charged.',done,len(BLOCKS),failures,reconnects,delay)
+            logging.warning('Transport interrupted; %d/%d saved. Reconnect %d/%d in %ds. Keep lid open and both buds charged.',done,len(blocks),failures,reconnects,delay)
             await asyncio.sleep(delay)
 
 
@@ -92,17 +99,18 @@ def main():
     p.add_argument('--reference',required=True,type=Path)
     p.add_argument('--out',required=True,type=Path)
     p.add_argument('--limit-blocks',type=int,default=16)
+    p.add_argument('--target-sections',action='store_true',help='Read only inspected .153 destination ranges (excluding separate identity sector)')
     p.add_argument('--timeout',type=float,default=20)
     p.add_argument('--reconnects',type=int,default=3)
     p.add_argument('--verbose',action='store_true')
-    a=p.parse_args(); logging.basicConfig(level=logging.INFO)
+    a=p.parse_args(); logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
     if not a.verbose: logging.getLogger('airreps').setLevel(logging.WARNING)
     try:
-        require(1<=a.limit_blocks<=16 and 0<a.timeout<=120 and 0<=a.reconnects<=10,'Invalid limits')
+        require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10,'Invalid limits')
         refs=reference(a.reference)
         with guard(a.out):
             logging.info('Battery/lid/charging telemetry unavailable: check manually. Keep Mac awake and buds connected. Read-only.')
-            result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects))
+            result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections))
         print(json.dumps(result,indent=2))
     except KeyboardInterrupt:
         print('Cancelled; verified checkpoints retained.',file=sys.stderr); return 130

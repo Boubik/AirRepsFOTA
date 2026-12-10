@@ -20,18 +20,28 @@ NAMES = ('build', 'identity', 'identity_partner', 'version', 'version_partner')
 ACK = bytes.fromhex('055b0300010d00')
 
 
-PILOT_ADDRESSES = tuple(range(0x15000, 0x25000, PAGE))
+PILOT_ADDRESSES = range(0x15000, 0x25000, PAGE)
+# Destination ranges of the inspected S505 .153 update (identity sector separate).
+# No arbitrary flash ranges or gap/staging reads are exposed.
+TARGET_RANGES = (range(0x15000, 0x163000, PAGE),
+                 range(0x19b000, 0x1a6000, PAGE),
+                 range(0x1a6000, 0x242000, PAGE))
 
 
-def request(address, partner, *, pilot=False):
-    require(address in (PILOT_ADDRESSES if pilot else ADDRESSES), 'Address outside allowed range')
+def allowed(address, pilot, extended):
+    require(not extended or pilot, 'Extended range requires pilot mode')
+    return any(address in r for r in TARGET_RANGES) if extended else address in (PILOT_ADDRESSES if pilot else ADDRESSES)
+
+
+def request(address, partner, *, pilot=False, extended=False):
+    require(allowed(address, pilot, extended), 'Address outside allowed range')
     inner = struct.pack('<BBHHBBI', 5, 0x5a, 8, 0x0403, 0, 1, address)
     return (b'\x05\x5a' + struct.pack('<H', len(inner)+4) +
             b'\x01\x0d\x05\x07' + inner) if partner else inner
 
 
-def decode(frame, address, partner, *, pilot=False):
-    require(address in (PILOT_ADDRESSES if pilot else ADDRESSES), 'Address outside allowed range')
+def decode(frame, address, partner, *, pilot=False, extended=False):
+    require(allowed(address, pilot, extended), 'Address outside allowed range')
     require(len(frame) >= 6 and len(frame) == 4 + int.from_bytes(frame[2:4], 'little'),
             'Invalid frame length')
     if partner:
@@ -62,8 +72,8 @@ async def identities(client, timeout):
     return sides, versions
 
 
-async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False):
-    require(0 < len(addresses) <= 16 and all(a in (PILOT_ADDRESSES if pilot else ADDRESSES) for a in addresses), 'Invalid read block')
+async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False, extended=False):
+    require(0 < len(addresses) <= 16 and all(allowed(a, pilot, extended) for a in addresses), 'Invalid read block')
     require(tuple(addresses) == tuple(range(addresses[0], addresses[0]+len(addresses)*PAGE, PAGE)), 'Noncontiguous read block')
     service = client.services.get_service(SERVICE)
     require(service is not None, 'Missing RACE service')
@@ -97,7 +107,7 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
                 require(ack, 'Missing relay ACK')
             else:
                 require(cid == b'\x03\x04', 'Unexpected relay reply')
-            return decode(frame, address, partner, pilot=pilot)
+            return decode(frame, address, partner, pilot=pilot, extended=extended)
 
     await asyncio.wait_for(client.start_notify(rx, notify), timeout)
     try:
@@ -106,15 +116,23 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
             if not client.is_connected:
                 raise ConnectionError('Disconnected before page read')
             try:
-                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot), response=True), timeout)
+                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot, extended=extended), response=True), timeout)
                 pages.append(await asyncio.wait_for(receive(address), timeout))
             except TimeoutError as exc:
                 raise TimeoutError(f'Page {address:#x}, partner={partner}: timed out') from exc
-        return b''.join(pages)
-    finally:
+        data = b''.join(pages)
+    except BaseException:
+        # Preserve the original validation/transport failure if cleanup also fails.
         if client.is_connected:
-            # A failed unsubscribe is a failure, not permission to continue.
+            try:
+                await asyncio.wait_for(client.stop_notify(rx), 5)
+            except Exception:
+                logging.warning('Notification cleanup failed; original error retained')
+        raise
+    else:
+        if client.is_connected:
             await asyncio.wait_for(client.stop_notify(rx), 5)
+        return data
 
 
 async def capture(client, timeout):

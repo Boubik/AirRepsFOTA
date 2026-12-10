@@ -117,6 +117,18 @@ This POSIX (macOS/Linux) wrapper resumes the same pilot checkpoints. It checks e
 
 Battery, charging, lid and temperature telemetry are not established for this hardware. The tool cannot verify those conditions; charge both earbuds and case before a long read, keep the case open if that reliably keeps them connected, and charge between sessions if necessary. Do not change charging/case state mid-session until behavior has been tested. Keep the Mac connected to power, other phones disconnected and the earbuds nearby. A timeout alone cannot identify whether a lid closed, an earbud slept, or the connection failed. Never treat this read-only pilot as approval for a firmware update. Actual update operations remain disabled.
 
+## Progress and extended target-section backup (v0.11 development)
+
+The S505 .23 pilot is now complete: all 16 checkpoints verified, including the last two after a manual restart. The initial connection retry succeeded; automatic reconnection during a running read has not been verified on hardware.
+
+```sh
+python guarded_backup.py --address YOUR_DEVICE_ID --reference backups/identity-sector-01 --out backups/range-pilot-01 --target-sections --limit-blocks 16
+```
+
+This opt-in read-only mode extends the same checkpoint directory to the 501 4 KiB blocks in the non-identity destination sections of the inspected .153 package: 0x15000–0x162fff, 0x19b000–0x1a5fff and 0x1a6000–0x241fff. The separate identity-sector reference covers 0x14000–0x14fff. No arbitrary addresses, gaps or FOTA staging region are read. The installed .23 contents at the additional addresses are not yet verified. Each run reads up to the requested number of new blocks; existing checkpoints are checked and reused. Default batch size is 16. A completed target-section backup is neither a complete flash image nor an atomic snapshot or proven recovery path.
+
+Default logging now includes BLE scan/connection, identity checks, per-side passes, checkpoint verification, percentage, saved-data throughput across both sides and approximate remaining time for the current batch. --verbose additionally shows diagnostic requests. Elapsed time includes reconnections; the displayed batch ETA is based on completed blocks in the current session, not a promise. Low disk space or symlinked checkpoint files stop processing. Cleanup failures do not hide the original validation error. Battery/lid state remains unverified. Do not upload raw backups. No update operations are implemented.
+
 ## Tests
 
 ```sh
@@ -142,7 +154,9 @@ The public suite includes simulated BLE responses and a replay of the successful
 - [x] Bounded identity-sector backup implementation and offline tests
 - [x] Verify multi-page backup on hardware (both identity sectors, roles swapped between sessions)
 - [x] Resumable bounded range pilot implementation
-- [ ] Verify pilot range backup on hardware (14/16 blocks verified before timeout)
+- [x] Verify pilot range backup on hardware (16/16 after manual resume)
+- [x] Progress logging and bounded .153 destination-section backup implementation
+- [ ] Verify extended destination-section backup on hardware
 - [x] Guarded resume, bounded reconnect and idle-sleep prevention implementation
 - [ ] Verify reconnect behavior and battery/case telemetry on hardware
 - [ ] Read-only backup and verification of both units

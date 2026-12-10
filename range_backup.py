@@ -9,13 +9,16 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
+import shutil
 
 from airreps_fota import require
 from flash_probe import identity_page, probe
-from sector_backup import identities, read_pass, PAGE, SIZE
+from sector_backup import identities, read_pass, PAGE, SIZE, TARGET_RANGES
 
 SIDES = ('left', 'right')
 BLOCKS = tuple(range(0x15000, 0x25000, SIZE))
+TARGET_BLOCKS = tuple(a for r in TARGET_RANGES for a in range(r.start, r.stop, SIZE))
 
 
 def digest(data):
@@ -42,6 +45,7 @@ def reference(path):
 
 def check_block(path, start, refs):
     require(not path.is_symlink() and path.is_dir(), 'Invalid checkpoint directory')
+    require(all((path/name).is_file() and not (path/name).is_symlink() for name in ('manifest.json', 'left.bin', 'right.bin')), 'Invalid checkpoint file')
     m = json.loads((path/'manifest.json').read_text())
     require(m['start'] == start and m['length_per_side'] == SIZE and m['reference'] == refs and
             m['passes'] == 2 and m['flash_allowed'] is False, 'Checkpoint metadata mismatch')
@@ -51,8 +55,9 @@ def check_block(path, start, refs):
     return m
 
 
-def save_block(root, start, refs, images):
-    require(start in BLOCKS and set(images) == set(SIDES) and all(len(v)==SIZE for v in images.values()), 'Invalid block')
+def save_block(root, start, refs, images, *, extended=False):
+    require(shutil.disk_usage(root).free >= 1024*1024, 'Insufficient free disk space')
+    require(start in (TARGET_BLOCKS if extended else BLOCKS) and set(images) == set(SIDES) and all(len(v)==SIZE for v in images.values()), 'Invalid block')
     final = root/f'{start:06x}'
     require(not final.exists() and not final.is_symlink(), 'Checkpoint exists')
     m = dict(start=start, length_per_side=SIZE, reference=refs, passes=2,
@@ -76,32 +81,47 @@ async def bind(client, timeout, refs):
     return initial
 
 
-async def run(client, timeout, root, refs, limit):
+async def run(client, timeout, root, refs, limit, *, extended=False):
+    blocks = TARGET_BLOCKS if extended else BLOCKS
+    logging.info('Checking live identities against reference backup')
     initial = await bind(client, timeout, refs)
+    logging.info('Identity verified: Agent=%s, Partner=%s, firmware=%s', *initial[0], initial[1][0])
     done = {}
-    for start in BLOCKS:
+    for start in blocks:
         path = root/f'{start:06x}'
         if path.exists() or path.is_symlink():
             done[start] = check_block(path, start, refs)
     created = 0
-    for start in BLOCKS:
+    started = time.monotonic()
+    logging.info('Validated %d/%d local checkpoints; starting up to %d new blocks', len(done), len(blocks), limit)
+    for start in blocks:
         if start in done: continue
         if created >= limit: break
+        logging.info('Block %d/%d at %#x: reading 4 KiB per side twice', len(done)+1, len(blocks), start)
         addresses = tuple(range(start, start+SIZE, PAGE))
         images = {}
         for i, side in enumerate(initial[0]):
-            first = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True)
+            logging.info('  %s (%s): pass 1/2', side, 'partner' if i else 'agent')
+            first = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True, extended=extended)
             require(await identities(client, timeout) == initial, 'Roles changed during first pass')
-            second = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True)
+            logging.info('  %s: pass 2/2 and compare', side)
+            second = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True, extended=extended)
             require(first == second, 'Repeated block reads differ')
             require(await identities(client, timeout) == initial, 'Roles changed during second pass')
             images[side] = first
+        logging.info('  Rechecking identity and saving checkpoint')
         require(await bind(client, timeout, refs) == initial, 'Identity changed during block')
-        done[start] = save_block(root, start, refs, images)
+        done[start] = save_block(root, start, refs, images, extended=extended)
         created += 1
-        logging.info('Verified block %#x (%d/%d)', start, len(done), len(BLOCKS))
+        elapsed = max(time.monotonic()-started, 0.001)
+        remaining = min(len(blocks)-len(done), limit-created)
+        logging.info('Verified block %#x (%d/%d, %.1f%%); %.2f KiB/s saved (both sides), batch ETA ~%.0fs',
+                     start, len(done), len(blocks), 100*len(done)/len(blocks),
+                     created*SIZE*2/1024/elapsed, remaining*elapsed/created)
     return dict(blocks_verified=len(done), new_blocks=created, bytes_per_side=len(done)*SIZE,
-                pilot_complete=len(done)==len(BLOCKS), full_backup_verified=False, flash_allowed=False)
+                pilot_complete=all(b in done for b in BLOCKS),
+                target_sections_complete=extended and len(done)==len(blocks),
+                full_backup_verified=False, flash_allowed=False)
 
 
 def main():

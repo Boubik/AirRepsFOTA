@@ -101,13 +101,16 @@ async def probe(address, timeout, attempts, *, verifier=verify):
     for attempt in range(attempts):
         entered = False
         try:
+            logging.info('BLE scan %d/%d (10s)', attempt+1, attempts)
             devices = await BleakScanner.discover(timeout=10)
             device = next((d for d in devices if d.address.casefold() == address.casefold()), None)
             if device is None:
                 raise ConnectionError('Target not found; keep audio connected')
             kwargs = {'services': [SERVICE]} if attempt % 2 else {}
+            logging.info('Device found; connecting (discovery: %s)', 'RACE only' if kwargs else 'full')
             async with BleakClient(device, timeout=30, **kwargs) as client:
                 entered = True
+                logging.info('BLE connected; checking device identity')
                 return await verifier(client, timeout)
         except Exception as exc:
             if entered or attempt + 1 == attempts:
