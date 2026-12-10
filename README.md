@@ -53,6 +53,22 @@ python airreps_fota.py compare old_left.bin old_right.bin new_left.bin new_right
 
 For pair/compare, retain the original S505 filenames. The parser validates the container and section SHA-256 hashes, LZMA payload bounds, section destinations, embedded model and side tags, and the expected L/R difference. It was tested with V310.6.505.153 and V310.6.505.190. The filename version is not authenticated. Hashes establish consistency, not vendor authenticity or suitability for a particular upgrade path. Firmware binaries are not distributed here.
 
+
+## Offline update preflight (v0.5 development)
+
+Capture a fresh TWS diagnostic JSON file (logs remain on stderr):
+
+```sh
+python airreps_fota.py probe --address YOUR_DEVICE_ID --tws --attempts 5 --scan-timeout 10 > tws.json
+python preflight.py tws.json /path/to/left.bin /path/to/right.bin > preflight.json
+```
+
+The offline assessment re-decodes the raw RACE replies, rejects partial or inconsistent snapshots, checks model and side mapping, compares full container sizes against both reported partition records, detects destination overlap, and lists proposed ranges for future backup research. It does not access Bluetooth. Neither a matching identity nor a fitting package establishes authenticity, an approved upgrade path or safe staging semantics. All reports deliberately retain `flash_allowed: false`. Never use the proposed ranges as instructions to erase or write flash.
+
+On the tested S505 pair, record 0 has 1,814,528 bytes and does not overlap the package destination sections. Record 1 matches destination section 3 and must not be assumed to be free staging space. This is arithmetic from device-reported records and package metadata, not a verified flash map.
+
+Keep diagnostic JSON and preflight reports local; they can contain device-derived metadata. No firmware binaries or private logs are committed.
+
 ## Tests
 
 ```sh
@@ -68,6 +84,7 @@ The public suite includes simulated BLE responses and a replay of the successful
 - [x] Native BLE build and TWS diagnostic queries
 - [x] Offline inspection and integrity validation of S505 packages
 - [x] Agent/Partner relay response handling
+- [x] Offline capacity and destination-overlap assessment
 - [ ] Independently corroborate partition and state semantics
 - [ ] Verify supported upgrade path and recovery mechanism
 - [ ] Read-only backup and verification of both units

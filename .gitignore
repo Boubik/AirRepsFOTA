@@ -17,3 +17,4 @@ firmware/
 probe*.json
 inventory*.json
 tws*.json
+preflight*.json
