@@ -103,7 +103,8 @@ async def probe(address, timeout, attempts, *, verifier=verify):
         try:
             devices = await BleakScanner.discover(timeout=10)
             device = next((d for d in devices if d.address.casefold() == address.casefold()), None)
-            require(device is not None, 'Target not found; keep audio connected')
+            if device is None:
+                raise ConnectionError('Target not found; keep audio connected')
             kwargs = {'services': [SERVICE]} if attempt % 2 else {}
             async with BleakClient(device, timeout=30, **kwargs) as client:
                 entered = True

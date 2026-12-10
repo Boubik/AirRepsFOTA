@@ -51,6 +51,8 @@ def decode(frame, address, partner, *, pilot=False):
 
 async def identities(client, timeout):
     result = await session(client, NAMES, timeout)
+    if any(r.get('error', '').startswith('TimeoutError:') for r in result.values()):
+        raise TimeoutError('Identity/version query timed out')
     require(set(result) == set(NAMES) and not any('error' in r for r in result.values()),
             'Incomplete identity/version diagnostics')
     sides = tuple(result[k]['side'] for k in ('identity', 'identity_partner'))
@@ -101,9 +103,13 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
     try:
         pages = []
         for address in addresses:
-            require(client.is_connected, 'Disconnected before page read')
-            await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot), response=True), timeout)
-            pages.append(await asyncio.wait_for(receive(address), timeout))
+            if not client.is_connected:
+                raise ConnectionError('Disconnected before page read')
+            try:
+                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot), response=True), timeout)
+                pages.append(await asyncio.wait_for(receive(address), timeout))
+            except TimeoutError as exc:
+                raise TimeoutError(f'Page {address:#x}, partner={partner}: timed out') from exc
         return b''.join(pages)
     finally:
         if client.is_connected:

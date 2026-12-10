@@ -107,6 +107,16 @@ python range_backup.py --address YOUR_DEVICE_ID --reference backups/identity-sec
 
 The identity-sector backup succeeded on both sides of the tested .23 pair. This new pilot reads only 0x15000–0x24fff (64 KiB per side), the beginning of a destination section in both analyzed packages. It reads 4 KiB blocks twice on each side, compares complete data, checks role/version and matches live identity-page hashes to the prior local reference. Verified blocks are saved individually with SHA-256 manifests. Repeat the same command to resume, or omit --limit-blocks to finish all 16 blocks. Existing checkpoints are revalidated on disk, not reread from hardware; resumed data is not an atomic snapshot. Do not run concurrent backups. Incomplete .partial-* directories are not checkpoints. Keep all backups private. The pilot is not a full backup or a restore mechanism, and no write or update operations are implemented.
 
+## Guarded backup and power precautions (v0.10 development)
+
+```sh
+python guarded_backup.py --address YOUR_DEVICE_ID --reference backups/identity-sector-01 --out backups/range-pilot-01
+```
+
+This POSIX (macOS/Linux) wrapper resumes the same pilot checkpoints. It checks existing hashes and disk capacity, locks the output against another guarded process, and on macOS starts caffeinate to inhibit idle sleep. Keep the Mac lid open; this does not prevent forced sleep. It reconnects up to three times by default only for classified transport timeouts/disconnections, always using a fresh session and rechecking the live identity against the reference before reading. It never automatically retries validation failures, unknown errors or disk errors. Ctrl-C retains completed checkpoints. Do not run other backup scripts concurrently: the lock is advisory and scoped to this output directory. Use --verbose for diagnostic details.
+
+Battery, charging, lid and temperature telemetry are not established for this hardware. The tool cannot verify those conditions; charge both earbuds and case before a long read, keep the case open if that reliably keeps them connected, and charge between sessions if necessary. Do not change charging/case state mid-session until behavior has been tested. Keep the Mac connected to power, other phones disconnected and the earbuds nearby. A timeout alone cannot identify whether a lid closed, an earbud slept, or the connection failed. Never treat this read-only pilot as approval for a firmware update. Actual update operations remain disabled.
+
 ## Tests
 
 ```sh
@@ -132,7 +142,9 @@ The public suite includes simulated BLE responses and a replay of the successful
 - [x] Bounded identity-sector backup implementation and offline tests
 - [x] Verify multi-page backup on hardware (both identity sectors, roles swapped between sessions)
 - [x] Resumable bounded range pilot implementation
-- [ ] Verify pilot range backup on hardware
+- [ ] Verify pilot range backup on hardware (14/16 blocks verified before timeout)
+- [x] Guarded resume, bounded reconnect and idle-sleep prevention implementation
+- [ ] Verify reconnect behavior and battery/case telemetry on hardware
 - [ ] Read-only backup and verification of both units
 - [ ] Offline simulation of the documented TWS update process
 - [ ] Real FOTA only after the above gates have been verified
