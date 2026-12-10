@@ -63,3 +63,12 @@ The same-model SPP trace shows an exact available-destinations request (0x0D00, 
 A new unified `fota-info` command binds the live pair to the existing identity reference, queries available destinations, reads both identities/versions/candidate partitions/states, samples battery role 0 twice, and checks the live reference again. Reports are partial on failure; no raw identity metadata is included. The command requires the same advisory lock as the active backup. New destination and battery queries are not yet verified over BLE on the tested pair. An information-complete result cannot authorize an update.
 
 A targeted public search did not independently establish the exact .23-to-.153 vendor upgrade mapping. The target remains a candidate. No FOTA write or activation operations were added.
+
+
+## Community catalog corroboration (0.24.0)
+
+The original four local .153/.190 candidate files were hashed and matched the [AirFirmwareDL checksum catalog pinned at cbf41944](https://github.com/rcky844/AirFirmwareDL/blob/cbf41944bd087700751cac835a4939e4f0c1a41b/checksums.json). The catalog associates them with S505_cc ultra. The new offline checker pins those four hashes and rejects mismatches. This is independent catalog agreement, not cryptographic vendor authentication, and does not establish a .23 upgrade path. The .153 destination coverage audit may be combined with this check.
+
+The first live fota-info attempt failed before new queries, at the same known Partner relay 0xff rejection seen during backup. Readiness and retry handling have been reused; no change to the active backup algorithm. Latest observed checkpoint count: 342/501. The additional destination and battery queries remain unverified on BLE.
+
+Public sources still do not demonstrate a complete successful S505 TWS FOTA transaction or recovery. The same-model SPP trace mentions a TWS connection-status event, but a complete exact request/reply definition was not obtained in this search. Do not implement a guessed command.

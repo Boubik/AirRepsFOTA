@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.24.0
+
+- Reuse backup readiness and bounded fresh-session retries in fota-info. Reset partial data at each new session; preserve prior retry error descriptions. Unknown validation failures remain fatal.
+- Add offline firmware-check for .153 and .190 candidates against pinned AirFirmwareDL community SHA-256 entries; optional .153 backup audit.
+- All four original candidate files match the catalog. This is not vendor authentication or proof of upgrade compatibility.
+- Six additional regression tests. No changes to backup transport or firmware write support.
+
 ## 0.23.0
 
 - Add read-only `fota-info`: reference binding, available TWS destinations, per-earbud FOTA state and partition information, battery role-0 samples, and final identity verification.

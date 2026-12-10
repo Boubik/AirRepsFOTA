@@ -134,3 +134,16 @@ python -m airreps fota-info
 ```
 
 The command uses the existing default reference and backup directory, with interactive device selection or explicit --address. It takes the same advisory lock as backup. It checks both live identities against the reference, queries available destinations (experimental), obtains both sides' FOTA information, samples battery role 0 twice, and rechecks identities. A partial report is printed if a query fails; unknown state values and physical battery mappings are not interpreted as ready. No new backup checkpoints or firmware writes are performed. Do not run against an active backup or a device you do not own. The exact new queries require hardware verification.
+
+
+## FOTA info reconnects and candidate verification (0.24.0)
+
+The first hardware fota-info run failed during the initial Partner identity query with 0xff; no experimental destination or battery request was sent. A subsequent normal backup showed the same failure. fota-info now uses the same two-check readiness gate as backup and permits three extra sessions for classified transport failures. Use --reconnects 0 to disable fresh-session retries. Reports never combine partial results from different connections. The last session's partial data and earlier retry errors are reported separately.
+
+Offline candidate verification:
+
+```sh
+python -m airreps firmware-check /path/to/original_left_FotaPackage.bin /path/to/original_right_FotaPackage.bin
+```
+
+Use the original filenames. This requires an exact match with pinned community catalog entries for .153 or .190 and validates internal package integrity. After backup stops, append --audit-backup for .153 to audit target coverage using the existing default checkpoint paths (or provide --reference and --out). Do not audit concurrently with backup or modify input files during verification. The .190 layout is not fully covered by the current backup plan. No report authorizes writes or guarantees recovery.

@@ -9,7 +9,7 @@ import sys
 from airreps.airreps_fota import SERVICE, RX, TX, RaceFrames, require, session, TWS_SEQUENCE
 from airreps.devices import choose
 from airreps.flash_probe import probe
-from airreps.guarded_backup import guard
+from airreps.guarded_backup import guard, readiness, recoverable
 from airreps.range_backup import bind, reference
 from airreps.telemetry import read_battery
 
@@ -86,9 +86,10 @@ def new_report():
                 fota_state_ready_verified=False, recovery_verified=False, flash_allowed=False)
 
 
-async def collect(client, timeout, refs, report):
+async def collect(client, timeout, refs, report, *, initial=None):
     logging.info('Checking both live identities against the local backup')
-    initial = await bind(client, timeout, refs)
+    if initial is None:
+        initial = await bind(client, timeout, refs)
     report['initial_reference_binding_verified'] = True
     logging.info('Querying available TWS destinations (experimental BLE query)')
     report['available_destinations'] = await read_destinations(client, timeout)
@@ -106,12 +107,37 @@ async def collect(client, timeout, refs, report):
     return report
 
 
+async def collect_with_reconnect(address, timeout, refs, report, reconnects=3):
+    require(0 <= reconnects <= 10, 'Invalid reconnect limit')
+    failures = []
+    for attempt in range(reconnects + 1):
+        # A partial report belongs to one session only; never merge data across roles.
+        report.clear()
+        report.update(new_report(), reconnects=attempt, prior_transport_errors=list(failures))
+        async def verify(client, reply_timeout):
+            ready = await readiness(client, reply_timeout, refs)
+            initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
+            return await collect(client, reply_timeout, refs, report, initial=initial)
+        try:
+            return await probe(address, timeout, 3, verifier=verify)
+        except Exception as exc:
+            report.update(information_complete=False, reference_binding_verified=False)
+            if not recoverable(exc) or attempt == reconnects:
+                raise
+            failures.append(f'{type(exc).__name__}: {exc}')
+            delay = min(5 * 2**attempt, 30)
+            logging.warning('FOTA info interrupted (%s); fresh session %d/%d in %ds. Reopen case during scan if asleep.',
+                            exc, attempt+1, reconnects, delay)
+            await asyncio.sleep(delay)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--address', help='BLE address/UUID; omit to choose interactively')
     p.add_argument('--reference', type=Path, default=Path('backups/identity-sector-01'))
     p.add_argument('--out', type=Path, default=Path('backups/range-pilot-01'), help='Existing backup directory for advisory lock only')
     p.add_argument('--timeout', type=float, default=15)
+    p.add_argument('--reconnects', type=int, choices=range(11), default=3)
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
     logging.getLogger('airreps').setLevel(logging.WARNING)
@@ -123,7 +149,7 @@ def main():
         refs = reference(a.reference)
         with guard(a.out):
             address = asyncio.run(choose(a.address))
-            asyncio.run(probe(address, a.timeout, 3, verifier=lambda c,t: collect(c,t,refs,report)))
+            asyncio.run(collect_with_reconnect(address, a.timeout, refs, report, a.reconnects))
     except KeyboardInterrupt:
         report['error'] = 'Cancelled'; status = 130
     except Exception as exc:

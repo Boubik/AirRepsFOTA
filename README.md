@@ -2,7 +2,7 @@
 
 **Experimental native BLE diagnostics and read-only firmware backup for Airoha TWS earbuds.**
 
-Current development preview: **0.23.0** · [Changelog](CHANGELOG.md)
+Current development preview: **0.24.0** · [Changelog](CHANGELOG.md)
 
 > Not a firmware updater yet. No erase, flash programming, FOTA start/commit, reboot or recovery commands are implemented. Use only on your own devices. A verified backup does not establish a working restore path.
 
@@ -40,7 +40,8 @@ Keep the earbuds charged, paired as an audio device and close to the computer. F
 | Fast backup | 4 KiB requests hardware tested; default grouped mode pending hardware verification |
 | Large benchmark (8–32 KiB) | 8 KiB timed out twice; larger sizes untested |
 | Audio keepalive | Opt-in macOS experiment |
-| Unified FOTA information report | Read-only, locally tested |
+| Unified FOTA information report | Read-only, bounded reconnects; new BLE queries pending |
+| Candidate package catalog checks | Both .153 and .190 pairs match pinned community hashes |
 | TWS FOTA and recovery | Not implemented |
 
 ## Documentation
