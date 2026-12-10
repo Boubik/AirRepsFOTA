@@ -2,7 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
-## Unreleased
+## 0.23.0
+
+- Add read-only `fota-info`: reference binding, available TWS destinations, per-earbud FOTA state and partition information, battery role-0 samples, and final identity verification.
+- Report partial information on failure; never authorize a firmware write based on telemetry. New queries remain experimental on BLE.
+- Add seven regression tests, including full simulated trace replay and identity mismatch handling.
+- Corroborate available-destination and battery queries with the same-model SPP trace. Exact upgrade path and recovery remain unverified.
+
 
 - Document TWS FOTA evidence, independent package-format corroboration, unknown state semantics and remaining update/recovery gates.
 - Record successful grouped hardware reads and passing v0.22.0 CI. No executable changes.

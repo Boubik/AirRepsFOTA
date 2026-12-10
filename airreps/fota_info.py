@@ -1,0 +1,138 @@
+"""Read-only FOTA information collection for the tested S505 pair."""
+import argparse
+import asyncio
+import json
+import logging
+from pathlib import Path
+import sys
+
+from airreps.airreps_fota import SERVICE, RX, TX, RaceFrames, require, session, TWS_SEQUENCE
+from airreps.devices import choose
+from airreps.flash_probe import probe
+from airreps.guarded_backup import guard
+from airreps.range_backup import bind, reference
+from airreps.telemetry import read_battery
+
+# Same-model SPP application trace, 2025-07-04. BLE support is unverified.
+DEST_REQUEST = bytes.fromhex('055a0200000d')
+OBSERVED_PARTNER_FOUND = bytes.fromhex('055b0800000d000005070305')
+
+
+def decode_destinations(frame):
+    require(len(frame) >= 7 and frame[:2] == b'\x05\x5b' and
+            frame[4:6] == b'\x00\x0d' and
+            len(frame) == 4 + int.from_bytes(frame[2:4], 'little'),
+            'Invalid available-destinations response')
+    require(frame[6] == 0, f'Available-destinations query rejected: 0x{frame[6]:02x}')
+    require(len(frame) <= 22, 'Unknown available-destinations layout')
+    return dict(payload_hex=frame[6:].hex(),
+                matches_partner_found_trace=frame == OBSERVED_PARTNER_FOUND,
+                destination_mapping_verified=False)
+
+
+async def read_destinations(client, timeout):
+    service = client.services.get_service(SERVICE)
+    require(service is not None, 'Missing RACE service')
+    rx, tx = service.get_characteristic(RX), service.get_characteristic(TX)
+    require(rx is not None and tx is not None and 'notify' in rx.properties and 'write' in tx.properties,
+            'Unexpected characteristics')
+    queue, assembler = asyncio.Queue(), RaceFrames()
+    def notify(_, data):
+        try:
+            for frame in assembler.feed(data):
+                queue.put_nowait(frame)
+        except ValueError as exc:
+            queue.put_nowait(exc)
+    async def receive():
+        while True:
+            frame = await queue.get()
+            if isinstance(frame, Exception):
+                raise frame
+            if frame[4:6] == DEST_REQUEST[4:6]:
+                return decode_destinations(frame)
+    await asyncio.wait_for(client.start_notify(rx, notify), timeout)
+    try:
+        if not client.is_connected:
+            raise ConnectionError('Disconnected before destination query')
+        await asyncio.wait_for(client.write_gatt_char(tx, DEST_REQUEST, response=True), timeout)
+        result = await asyncio.wait_for(receive(), timeout)
+    finally:
+        if client.is_connected:
+            await asyncio.wait_for(client.stop_notify(rx), 5)
+    require(client.is_connected, 'Disconnected during destination query')
+    return result
+
+
+def summarize_queries(queries, initial):
+    require(set(queries) == set(TWS_SEQUENCE) and not any('error' in r for r in queries.values()),
+            'Incomplete FOTA information: ' + ', '.join(name for name in TWS_SEQUENCE
+                if name not in queries or 'error' in queries[name]))
+    result = {}
+    for i, suffix in enumerate(('', '_partner')):
+        ident = queries['identity'+suffix]
+        version = queries['version'+suffix]['version']
+        require(ident['side'] == initial[0][i] and version == initial[1][i],
+                'Identity or version changed during FOTA information query')
+        state = queries['state'+suffix]['state_hex']
+        result[ident['side']] = dict(role=ident['role'], model=ident['model'], hardware=ident['hardware'],
+            version=version, state_hex=state, state_interpretation='UNKNOWN (same-model trace)' if state=='ffff' else 'UNINTERPRETED',
+            candidate_partitions=queries['tws_partition'+suffix]['records'])
+    return result
+
+
+def new_report():
+    return dict(information_complete=False, reference_binding_verified=False,
+                upgrade_path_verified=False, power_readiness_verified=False,
+                fota_state_ready_verified=False, recovery_verified=False, flash_allowed=False)
+
+
+async def collect(client, timeout, refs, report):
+    logging.info('Checking both live identities against the local backup')
+    initial = await bind(client, timeout, refs)
+    report['initial_reference_binding_verified'] = True
+    logging.info('Querying available TWS destinations (experimental BLE query)')
+    report['available_destinations'] = await read_destinations(client, timeout)
+    logging.info('Reading FOTA identity, version, partition and state information')
+    report['sides'] = summarize_queries(await session(client, TWS_SEQUENCE, timeout), initial)
+    logging.info('Reading battery role 0 twice (physical mapping unknown)')
+    levels = []
+    report['battery'] = dict(role_0_percent_samples=levels, physical_mapping_verified=False,
+                             left_percent=None, right_percent=None, case_percent=None, charging=None)
+    for _ in range(2):
+        levels.append(await read_battery(client, timeout))
+    require(await bind(client, timeout, refs, expected=initial) == initial,
+            'Identity changed during FOTA information collection')
+    report.update(information_complete=True, reference_binding_verified=True)
+    return report
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--address', help='BLE address/UUID; omit to choose interactively')
+    p.add_argument('--reference', type=Path, default=Path('backups/identity-sector-01'))
+    p.add_argument('--out', type=Path, default=Path('backups/range-pilot-01'), help='Existing backup directory for advisory lock only')
+    p.add_argument('--timeout', type=float, default=15)
+    a = p.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
+    logging.getLogger('airreps').setLevel(logging.WARNING)
+    report = new_report()
+    status = 0
+    try:
+        require(0 < a.timeout <= 60, 'Invalid timeout')
+        require(a.out.is_dir(), 'Use existing backup directory')
+        refs = reference(a.reference)
+        with guard(a.out):
+            address = asyncio.run(choose(a.address))
+            asyncio.run(probe(address, a.timeout, 3, verifier=lambda c,t: collect(c,t,refs,report)))
+    except KeyboardInterrupt:
+        report['error'] = 'Cancelled'; status = 130
+    except Exception as exc:
+        report['error'] = f'{type(exc).__name__}: {exc}'; status = 1
+    if status:
+        report.update(information_complete=False, reference_binding_verified=False)
+    print(json.dumps(report, indent=2))
+    return status
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

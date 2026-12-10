@@ -123,3 +123,14 @@ python -m airreps benchmark --pages 32 --timeout 20
 ```
 
 The first two 8 KiB hardware attempts timed out; 16 and 32 KiB were not reached. The benchmark now distinguishes a GATT write-ack timeout from a response timeout and reports the number of validated pages. It never saves new checkpoints. The exact Bleak service-discovery error observed after a transfer is retryable only through a new session with full readiness checks. Other unexpected Bleak errors remain fatal.
+
+
+## Read-only FOTA information (0.23.0)
+
+After the active backup stops, run:
+
+```sh
+python -m airreps fota-info
+```
+
+The command uses the existing default reference and backup directory, with interactive device selection or explicit --address. It takes the same advisory lock as backup. It checks both live identities against the reference, queries available destinations (experimental), obtains both sides' FOTA information, samples battery role 0 twice, and rechecks identities. A partial report is printed if a query fails; unknown state values and physical battery mappings are not interpreted as ready. No new backup checkpoints or firmware writes are performed. Do not run against an active backup or a device you do not own. The exact new queries require hardware verification.

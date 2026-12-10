@@ -54,3 +54,12 @@ Decompressing the original .153 and .190 left packages locally reproduced 2,056,
 | Firmware writes enabled | No |
 
 The next live tests should be read-only and run only after the active backup stops. Do not run multiple RACE clients simultaneously. No source or protocol research requires interrupting the current backup.
+
+
+## Read-only information collector (0.23.0)
+
+The same-model SPP trace shows an exact available-destinations request (0x0D00, frame `055a0200000d`) and reply `055b0800000d000005070305`, followed by the application's partner-found event. This is one observed response, not a complete definition of the destination list. Other successful layouts remain uninterpreted. The trace also confirms the existing battery request and success ACK followed by a role-0 level notification. It does not establish physical battery mapping, case charging status, or a safe minimum battery level.
+
+A new unified `fota-info` command binds the live pair to the existing identity reference, queries available destinations, reads both identities/versions/candidate partitions/states, samples battery role 0 twice, and checks the live reference again. Reports are partial on failure; no raw identity metadata is included. The command requires the same advisory lock as the active backup. New destination and battery queries are not yet verified over BLE on the tested pair. An information-complete result cannot authorize an update.
+
+A targeted public search did not independently establish the exact .23-to-.153 vendor upgrade mapping. The target remains a candidate. No FOTA write or activation operations were added.

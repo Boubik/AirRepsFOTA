@@ -20,6 +20,8 @@
 - [x] Implement default grouped backup and interactive device selection.
 - [x] Verify grouped backup on hardware (partial coverage; not a completed backup).
 - [ ] Verify extended fast backup and optional audio activity on hardware.
+- [x] Implement unified read-only FOTA information collector.
+- [ ] Verify destination/battery queries over BLE on tested hardware.
 - [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
 - [ ] Corroborate TWS FOTA transaction semantics and upgrade path (see [research ledger](FOTA_RESEARCH.md)).
 - [ ] Establish a real recovery mechanism.
