@@ -47,6 +47,7 @@ Keep the earbuds charged, paired as an audio device and close to the computer. F
 - [Usage and troubleshooting](docs/USAGE.md) — backup, resume, readiness and audit.
 - [Protocol and hardware evidence](docs/PROTOCOL.md) — verified observations and limitations.
 - [Roadmap](docs/ROADMAP.md) — remaining research and safety gates.
+- [TWS FOTA research](docs/FOTA_RESEARCH.md) — evidence, unknowns and update acceptance gates.
 - [Changelog](CHANGELOG.md) — canonical development and version history.
 - [Historical development notes (through 0.16)](docs/DEVELOPMENT_HISTORY.md) — earlier detailed notes; superseded by current usage.
 

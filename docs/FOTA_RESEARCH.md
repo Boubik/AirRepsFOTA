@@ -1,0 +1,56 @@
+# TWS FOTA research and next-step gates
+
+Research snapshot: 2026-12-11. This is an evidence ledger, not a flashing procedure. The current tool only reads flash. Do not use the non-TWS updater as a substitute for a verified S505 update procedure.
+
+## Hardware evidence
+
+- Tested model: S505 / cc ultra / AB1562AE_ENC+, both sides running 31.6.505.23.
+- Native BLE identity, version, partition and state queries on both sides are verified; physical sides can exchange Agent/Partner roles.
+- Hardware confirmed 4 KiB requests (16 ordered 256-byte replies) and grouped backup using four separate requests per pass.
+- A run of v0.22.0 advanced from 177 to at least 190 verified checkpoints, reaching 3.35 KiB/s saved across both sides. The backup remains incomplete at this observation.
+- An 8 KiB request timed out twice. No evidence establishes the maximum supported request size.
+- The current backup covers target destination sections, not the entire device or a verified restorable image. No recovery mechanism has been tested.
+
+## New source findings
+
+### Same-model application trace
+
+The publicly posted [July 2025 SPP trace](https://www.scribd.com/document/934445546/AirPods-pro-20250704-120528) shows the application requesting battery information and available TWS destinations before obtaining the two sides' FOTA information. The available-destination query is a useful next read-only research target. Its response format and BLE behavior have not been verified on our hardware.
+
+In that trace, both sides report FOTA state FF FF. The SDK labels the resulting status UNKNOWN. Our observed FF FF is therefore not sufficient evidence of a ready or idle updater. Do not translate it into an authorization to start an update. The trace exposes information collection, not a complete successful transfer/commit/recovery transaction.
+
+### Independent older TigerBuilder package analysis
+
+[Xiaofufufu/yuehu-1562a-firmware](https://github.com/Xiaofufufu/yuehu-1562a-firmware) documents a different, older S30/AB1562A package. It independently corroborates the outer SHA-256 coverage beginning at offset 0x100, LZMA payload, TLV section descriptors and integrity hashes, placeholder version field, and model/side marker locations in the decompressed image. Its flash destinations and number of sections differ from S505. The author's validation is offline; their report explicitly does not demonstrate boot behavior on hardware. Do not transfer their flash map, rollback claims or power requirements to S505.
+
+### Inspection of our original packages
+
+Decompressing the original .153 and .190 left packages locally reproduced 2,056,192 and 2,072,576 bytes respectively. Both contain the same identifiable FOTA-related log strings, including a workspace label and a protected-address diagnostic. The strings occur at different image offsets between versions. This supports investigating the firmware's workspace/partition handling but does not identify a callable update function, safe write range or transaction sequence. We have not modified either package.
+
+### Existing updater
+
+[ERNW RACE Toolkit](https://github.com/auracast-research/race-toolkit) explicitly limits its firmware updater to non-TWS headphones. Its implementation provides evidence of a staged update architecture, with device-side integrity validation before activation. It is not evidence that its state transitions, write addressing or activation order apply to this pair. Its own source contains uncertainties in state handling. Treat it as a reference, not a working TWS updater.
+
+## Recommended next steps
+
+1. Finish the current read-only backup. Run the existing offline audit against the original .153 left/right files after the backup has stopped. Keep a second private copy of both checkpoint directories and firmware packages. Never publish raw dumps or debug logs.
+2. Resolve upgrade provenance: obtain a reproducible vendor or community manifest that explicitly maps installed 31.6.505.23 and both S505 hardware identities to the exact target pair. The filename, successful decompression and hashes prove neither authenticity nor an approved upgrade path. .153 remains a candidate, not an approved target.
+3. Validate read-only telemetry on this pair: role mapping for battery readings, available TWS destinations and live state interpretation. Confirm behavior with the case open and with roles swapped. Do not use estimated battery percentages as a flash gate.
+4. Obtain a successful, authorized TWS FOTA transaction trace or applicable SDK documentation for the matching hardware family. Determine package routing by physical side, workspace semantics, progress reporting, interruption handling, verification and coordinated activation. Do not infer these from a single-ear updater.
+5. Establish a recovery path independent of the normal application firmware if possible. The backup audit is necessary but does not prove recovery. If that path cannot be established, clearly state the residual risk before any update is considered.
+6. Model the verified transaction offline, including failures and device role changes, without any BLE write/update implementation. Only implement live operations after the corresponding evidence and safety gates are satisfied.
+
+## Acceptance gates
+
+| Gate | Status |
+| --- | --- |
+| Both identities and versions verified | Yes, on tested hardware |
+| Original candidate package internal integrity | Verified offline |
+| All target destination sections backed up and audited | In progress |
+| Approved upgrade path and target authenticity | Unknown |
+| Battery, TWS and FOTA readiness semantics | Incomplete |
+| Successful matching TWS update sequence | Not established |
+| Recovery independently demonstrated | No |
+| Firmware writes enabled | No |
+
+The next live tests should be read-only and run only after the active backup stops. Do not run multiple RACE clients simultaneously. No source or protocol research requires interrupting the current backup.

@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## Unreleased
+
+- Document TWS FOTA evidence, independent package-format corroboration, unknown state semantics and remaining update/recovery gates.
+- Record successful grouped hardware reads and passing v0.22.0 CI. No executable changes.
+
 ## 0.22.0
 
 - Default fast backup to groups of up to four contiguous 4 KiB blocks (16 KiB per side per pass), with a maximum 4 KiB per individual request. First block of each connection still cross-checks 256 B against 4 KiB. Two full passes per side, intermediate role checks, final identity binding and individual hashed checkpoints remain mandatory.

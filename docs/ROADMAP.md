@@ -18,10 +18,10 @@
 - [x] Implement separate 8–32 KiB benchmark against verified checkpoints.
 - [ ] Investigate 8 KiB timeouts with partial-page diagnostics; larger sizes untested.
 - [x] Implement default grouped backup and interactive device selection.
-- [ ] Verify grouped backup on hardware.
+- [x] Verify grouped backup on hardware (partial coverage; not a completed backup).
 - [ ] Verify extended fast backup and optional audio activity on hardware.
 - [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
-- [ ] Corroborate TWS FOTA transaction semantics and upgrade path.
+- [ ] Corroborate TWS FOTA transaction semantics and upgrade path (see [research ledger](FOTA_RESEARCH.md)).
 - [ ] Establish a real recovery mechanism.
 - [ ] Build an offline simulator based on verified protocol evidence.
 - [ ] Review power, transport, integrity and rollback gates before enabling any write operation.
