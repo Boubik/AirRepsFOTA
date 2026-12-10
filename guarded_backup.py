@@ -140,7 +140,7 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
                 raise
             failures += 1
             delay = min(5*2**(failures-1),30)
-            logging.warning('%s; %d/%d saved. Fresh session %d/%d in %ds. Check both buds are awake and connected.',
+            logging.warning('%s; %d/%d saved. Fresh session %d/%d in %ds. If asleep, close the case briefly and reopen during the next scan.',
                             'Partner relay rejected (0xff)' if isinstance(exc, RelayReadinessError) else 'Transport interrupted',
                             done,len(blocks),failures,reconnects,delay)
             await asyncio.sleep(delay)

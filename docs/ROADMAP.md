@@ -1,0 +1,22 @@
+# Roadmap
+
+## Completed or observed
+
+- [x] Package inspection and internal integrity checks.
+- [x] Native BLE diagnostics, Agent/Partner routing and identity verification.
+- [x] Fixed-page reads and identity-sector backups on both sides.
+- [x] Resumable checkpoint backup and bounded reconnect; resume observed on real hardware.
+- [x] Offline target-coverage audit implementation.
+- [x] Experimental battery role-0 query implementation.
+
+## Next
+
+- [ ] Complete and audit the .153 target-section backup.
+- [ ] Verify early-exit scan and test larger read sizes in a separate bounded experiment.
+- [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
+- [ ] Corroborate TWS FOTA transaction semantics and upgrade path.
+- [ ] Establish a real recovery mechanism.
+- [ ] Build an offline simulator based on verified protocol evidence.
+- [ ] Review power, transport, integrity and rollback gates before enabling any write operation.
+
+No flash update is enabled. A complete target-section backup is not a restorable full image.
