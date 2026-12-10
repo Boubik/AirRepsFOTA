@@ -86,7 +86,18 @@ The packet format is documented by [RACE Toolkit's packet definitions](https://g
 python partner_probe.py --address YOUR_DEVICE_ID
 ```
 
-Reads the same fixed page on the Agent and attempts to relay that read to the Partner. Requires two identical reads per side, a successful relay ACK, a correctly nested storage-page response, distinct identity markers and unchanged reported roles before/after. Only hashes and flags are printed. The relay of the storage command is experimental; the format is extrapolated from verified TWS diagnostics, not yet confirmed on real hardware. A timeout, rejected ACK, or unexpected response aborts without retrying the read or sending mutating commands. Matching page reads are not a complete backup or a recovery guarantee.
+Reads the same fixed page on the Agent and attempts to relay that read to the Partner. Requires two identical reads per side, a successful relay ACK, a correctly nested storage-page response, distinct identity markers and unchanged reported roles before/after. Only hashes and flags are printed. The relay of the storage command has now been confirmed on the tested S505 .23 pair: both sides returned two matching pages and the correct side marker, with unchanged reported roles. Other hardware remains unverified. A timeout, rejected ACK, or unexpected response aborts without retrying the read or sending mutating commands. Matching page reads are not a complete backup or a recovery guarantee.
+
+## Experimental identity-sector backup (v0.8 development)
+
+```sh
+mkdir -p backups
+python sector_backup.py --address YOUR_DEVICE_ID --out backups/identity-sector-01
+```
+
+The tool reads only the fixed 4 KiB range 0x14000–0x14fff on each side of the tested S505 pair running 31.6.505.23. The range is inferred from the firmware package sections; only its identity page has previously been read on hardware. Each side is read twice in separate passes (64 total page requests); replies are checked for address, length, status and relay acknowledgement. Identity and version are checked between passes. Both images must match their respective repeated reads before saving. The output directory must not exist. The binary files and manifest are local, with restrictive POSIX permissions; the manifest is written last. An interrupted disk write can leave incomplete files, which must not be treated as a verified backup.
+
+Keep the binaries private; do not upload device-specific flash contents to GitHub or issue reports. Report timing, hashes and verification flags only. This is a small partial backup, not a complete or restorable firmware image. The tool implements no restore or flash update commands. No read is retried after failure.
 
 ## Tests
 
@@ -109,7 +120,9 @@ The public suite includes simulated BLE responses and a replay of the successful
 - [x] Fixed-page Agent read implementation and offline tests
 - [x] Verify fixed-page Agent read on hardware
 - [x] Fixed-page Partner relay implementation and simulated tests
-- [ ] Verify fixed-page Partner read on hardware
+- [x] Verify fixed-page Partner read on hardware
+- [x] Bounded identity-sector backup implementation and offline tests
+- [ ] Verify multi-page backup on hardware
 - [ ] Read-only backup and verification of both units
 - [ ] Offline simulation of the documented TWS update process
 - [ ] Real FOTA only after the above gates have been verified

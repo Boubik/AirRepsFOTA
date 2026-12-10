@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Read-only S505 identity-sector backup; no erase, write, or restore."""
+import argparse
+import asyncio
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+import struct
+import sys
+import time
+
+from airreps_fota import SERVICE, RX, TX, RaceFrames, require, session
+from flash_probe import identity_page, probe
+
+START, SIZE, PAGE = 0x14000, 4096, 256
+ADDRESSES = tuple(range(START, START + SIZE, PAGE))
+NAMES = ('build', 'identity', 'identity_partner', 'version', 'version_partner')
+ACK = bytes.fromhex('055b0300010d00')
+
+
+def request(address, partner):
+    require(address in ADDRESSES, 'Address outside identity sector')
+    inner = struct.pack('<BBHHBBI', 5, 0x5a, 8, 0x0403, 0, 1, address)
+    return (b'\x05\x5a' + struct.pack('<H', len(inner)+4) +
+            b'\x01\x0d\x05\x07' + inner) if partner else inner
+
+
+def decode(frame, address, partner):
+    require(address in ADDRESSES, 'Address outside identity sector')
+    require(len(frame) >= 6 and len(frame) == 4 + int.from_bytes(frame[2:4], 'little'),
+            'Invalid frame length')
+    if partner:
+        require(frame[:2] == b'\x05\x5d' and frame[4:8] == b'\x01\x0d\x05\x07',
+                'Invalid relay envelope')
+        frame = frame[8:]
+    require(len(frame) >= 7 and frame[0] == 5 and
+            frame[1] in ((0x5b, 0x5d) if partner else (0x5b,)) and
+            frame[4:6] == b'\x03\x04', 'Unexpected storage response')
+    require(len(frame) == 4 + int.from_bytes(frame[2:4], 'little'), 'Invalid inner length')
+    require(frame[6] == 0, 'Storage read rejected')
+    require(len(frame) == 14 + PAGE, 'Incorrect page length')
+    _, storage, _, _, actual = struct.unpack_from('<BBBBI', frame, 6)
+    require(storage == 0 and actual == address, 'Address/storage mismatch')
+    return frame[14:]
+
+
+async def identities(client, timeout):
+    result = await session(client, NAMES, timeout)
+    require(set(result) == set(NAMES) and not any('error' in r for r in result.values()),
+            'Incomplete identity/version diagnostics')
+    sides = tuple(result[k]['side'] for k in ('identity', 'identity_partner'))
+    versions = tuple(result[k]['version'] for k in ('version', 'version_partner'))
+    require(set(sides) == {'left', 'right'}, 'Distinct sides required')
+    require(versions == ('31.6.505.23',)*2, 'Only the tested .23 pair is supported')
+    return sides, versions
+
+
+async def read_pass(client, timeout, partner):
+    service = client.services.get_service(SERVICE)
+    require(service is not None, 'Missing RACE service')
+    rx, tx = service.get_characteristic(RX), service.get_characteristic(TX)
+    require(rx is not None and tx is not None and 'notify' in rx.properties and
+            'write' in tx.properties, 'Unexpected characteristics')
+    queue, assembler = asyncio.Queue(), RaceFrames()
+
+    def notify(_, data):
+        try:
+            for frame in assembler.feed(data):
+                queue.put_nowait(frame)
+        except ValueError as exc:
+            queue.put_nowait(exc)
+
+    async def receive(address):
+        ack = False
+        while True:
+            frame = await queue.get()
+            if isinstance(frame, Exception):
+                raise frame
+            cid = frame[4:6]
+            if cid not in (b'\x03\x04', b'\x01\x0d'):
+                continue
+            if partner:
+                require(cid == b'\x01\x0d', 'Unexpected direct storage reply')
+                if frame[1] == 0x5b:
+                    require(frame == ACK and not ack, 'Invalid or duplicate relay ACK')
+                    ack = True
+                    continue
+                require(ack, 'Missing relay ACK')
+            else:
+                require(cid == b'\x03\x04', 'Unexpected relay reply')
+            return decode(frame, address, partner)
+
+    await asyncio.wait_for(client.start_notify(rx, notify), timeout)
+    try:
+        pages = []
+        for address in ADDRESSES:
+            require(client.is_connected, 'Disconnected before page read')
+            await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner), response=True), timeout)
+            pages.append(await asyncio.wait_for(receive(address), timeout))
+        return b''.join(pages)
+    finally:
+        if client.is_connected:
+            # A failed unsubscribe is a failure, not permission to continue.
+            await asyncio.wait_for(client.stop_notify(rx), 5)
+
+
+async def capture(client, timeout):
+    start = time.monotonic()
+    initial = await identities(client, timeout)
+    images, reports = {}, {}
+    for partner, side in enumerate(initial[0]):
+        role = 'partner' if partner else 'agent'
+        logging.info('Reading %s (%s), two passes of %d pages', side, role, len(ADDRESSES))
+        first = await read_pass(client, timeout, bool(partner))
+        require(await identities(client, timeout) == initial, 'Identity changed after first pass')
+        second = await read_pass(client, timeout, bool(partner))
+        require(first == second, f'{side} sector reads differ')
+        require(await identities(client, timeout) == initial, 'Identity changed after second pass')
+        identity_page(first[0x800:0x900], side)
+        images[side] = first
+        reports[side] = dict(role=role, version=initial[1][partner], length=len(first),
+                             sha256=hashlib.sha256(first).hexdigest(),
+                             identity_page_sha256=hashlib.sha256(first[0x800:0x900]).hexdigest())
+    require(images['left'] != images['right'], 'Identical left/right sectors')
+    return images, dict(start=START, length_per_side=SIZE, sides=reports, passes=2,
+                        elapsed_seconds=round(time.monotonic()-start, 2),
+                        sector_backup_verified=True, full_backup_verified=False, flash_allowed=False)
+
+
+def save(out, images, report):
+    # Exclusive directory; no overwrite or partial success manifest.
+    out = Path(out)
+    require(set(images) == {'left', 'right'}, 'Both images required')
+    for side, data in images.items():
+        require(len(data) == SIZE and hashlib.sha256(data).hexdigest() == report['sides'][side]['sha256'],
+                'Image/report mismatch')
+    out.mkdir(mode=0o700)
+    for side, data in images.items():
+        path = out / f'{side}-0x14000.bin'
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        require(path.read_bytes() == data, 'Saved file verification failed')
+    with os.fdopen(os.open(out/'manifest.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+        json.dump(report, f, indent=2)
+        f.write('\n')
+    return report
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--address', required=True)
+    p.add_argument('--out', required=True, type=Path, help='New directory in an existing local folder')
+    p.add_argument('--timeout', type=float, default=20)
+    p.add_argument('--attempts', type=int, default=5)
+    a = p.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    try:
+        require(0 < a.timeout <= 120 and 1 <= a.attempts <= 5, 'Invalid timeout/attempts')
+        require(not a.out.exists() and a.out.parent.is_dir(), 'Output must be new, parent must exist')
+        images, report = asyncio.run(probe(a.address, a.timeout, a.attempts, verifier=capture))
+        print(json.dumps(save(a.out, images, report), indent=2))
+    except Exception as exc:
+        print(f'ERROR: {type(exc).__name__}: {exc}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
