@@ -26,6 +26,7 @@ class ConnectionPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.get('services') for c in calls], [[SERVICE],None,[SERVICE]])
         verifier.assert_awaited_once()
         self.assertEqual(scans, [('abc', {'timeout':10})]*3)
+        self.assertEqual([c['timeout'] for c in calls], [12,20,30])
 
 
     async def test_missing_target_does_not_connect(self):

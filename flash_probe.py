@@ -107,8 +107,9 @@ async def probe(address, timeout, attempts, *, verifier=verify):
             if device is None:
                 raise ConnectionError('Target not found; keep audio connected')
             kwargs = {'services': [SERVICE]} if attempt % 2 == 0 else {}
-            logging.info('Device found; connecting (discovery: %s)', 'RACE only' if kwargs else 'full')
-            async with BleakClient(device, timeout=30, **kwargs) as client:
+            connect_timeout = (12, 20, 30)[min(attempt, 2)]
+            logging.info('Device found; connecting (discovery: %s, backend timeout: %ds)', 'RACE only' if kwargs else 'full', connect_timeout)
+            async with BleakClient(device, timeout=connect_timeout, **kwargs) as client:
                 entered = True
                 logging.info('BLE connected; checking device identity')
                 return await verifier(client, timeout)

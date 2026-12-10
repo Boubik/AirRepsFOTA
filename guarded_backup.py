@@ -16,6 +16,7 @@ from airreps_fota import require
 from flash_probe import probe
 from range_backup import BLOCKS, TARGET_BLOCKS, check_block, reference, run, bind, SIZE
 from sector_backup import RelayReadinessError
+from audio_keepalive import audio_keepalive
 
 
 @contextmanager
@@ -66,8 +67,6 @@ def recoverable(exc):
         return False
     if isinstance(exc, (TimeoutError, ConnectionError)):
         return True
-    # Bleak CoreBluetooth emits this exact error when the link drops.
-    # Do not classify arbitrary Bleak/protocol errors as disconnects.
     try:
         from bleak.exc import BleakError
     except ImportError:
@@ -127,7 +126,8 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
                 ready = await readiness(client, reply_timeout, refs)
                 if check_only:
                     return ready
-                return await run(client, reply_timeout, root, refs, target-done, extended=extended)
+                initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
+                return await run(client, reply_timeout, root, refs, target-done, extended=extended, initial=initial)
             result = await probe(address, timeout, connect_attempts, verifier=verify_session)
             if check_only:
                 return dict(result, blocks_verified=done, new_blocks=0, reconnects=failures,
@@ -157,13 +157,15 @@ def main():
     p.add_argument('--connect-attempts',type=int,default=3,help='Scan/connect attempts per session (default: 3)')
     p.add_argument('--reconnects',type=int,default=3,help='Extra sessions after classified transport failures (default: 3)')
     p.add_argument('--check-only',action='store_true',help='Verify both earbuds twice without reading backup ranges or saving blocks')
+    p.add_argument('--audio-keepalive',action='store_true',help='macOS only: experimental quiet audio stream to current default output')
     p.add_argument('--verbose',action='store_true')
     a=p.parse_args(); logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
     if not a.verbose: logging.getLogger('airreps').setLevel(logging.WARNING)
     try:
         require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10 and 1<=a.connect_attempts<=5,'Invalid limits')
         refs=reference(a.reference)
-        with guard(a.out):
+        require(not (a.audio_keepalive and a.check_only), 'Audio keepalive is for backup, not check-only')
+        with guard(a.out), audio_keepalive(a.audio_keepalive):
             logging.info('Battery/lid/charging telemetry unavailable: check manually. For tested S505, try both buds in open, unplugged case; keep Mac awake. Read-only.')
             result=asyncio.run(resume(a.address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only))
         print(json.dumps(result,indent=2))

@@ -2,6 +2,14 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.18.0 — 2026-12-10
+
+- Add bounded identity-sector read benchmark for 256, 512, 1024, 2048 and 4096-byte requests. Both sides must match the existing verified sector on two passes.
+- Use adaptive BLE backend timeouts (12/20/30s).
+- Reuse readiness within a session and combine adjacent identity checks without dropping block-boundary verification.
+- Add opt-in macOS audio activity experiment; no unverified RACE power command.
+- Preserve 256-byte normal backup reads, checkpoints and fail-closed validation. Hardware performance and audio effect remain unverified.
+
 ## [0.17.0] — 2026-12-10
 
 - Reorganize documentation into quick start, usage, protocol notes, roadmap and historical development notes.

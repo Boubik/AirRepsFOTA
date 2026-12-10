@@ -57,3 +57,17 @@ Replace the example paths with original .153 filenames. The audit checks section
 - Do not assume BLE traffic prevents the earbud firmware from sleeping. No proven keep-awake command exists in this project. A separate normal audio playback experiment could test the hypothesis, but avoid concurrent RACE requests.
 - Keep raw binaries, logs, diagnostics and backup manifests private.
 
+
+## Multi-page read benchmark (0.18.0)
+
+Stop the backup before running the benchmark. Use the same existing output directory so the advisory lock prevents concurrent guarded backup. The benchmark always includes 256 B baseline reads and then tests the requested larger sizes. It reads only the existing 4 KiB identity sector, twice per side per size, and requires byte-for-byte equality with the validated local reference. It reports per-side throughput excluding identity checks; these rates are not full-backup throughput. Any malformed reply, timeout or mismatch stops the test and prints completed measurements. No checkpoints or firmware bytes are written.
+
+```sh
+python read_benchmark.py --address YOUR_DEVICE_ID --reference backups/identity-sector-01 --out backups/range-pilot-01 --pages 2 4 8 16
+```
+
+Normal backups still use 256-byte requests. Connection attempts now use backend timeouts of 12, 20 and 30 seconds; these are not guaranteed total discovery deadlines. The already verified readiness result is reused within the same BLE session; the final identity query of a block is combined with the immediately following binding check. Two independent data reads per side, boundary identity checks and checkpoint verification remain required.
+
+## Optional audio activity experiment
+
+On macOS select the earbuds as the current sound output, keep them out of your ears for this test, and append `--audio-keepalive` to the guarded backup command. This loops a very quiet generated audio signal with afplay, without altering system volume or sending RACE power commands. It stops on normal exit or Ctrl-C. Output routing and wakefulness cannot be verified, and playback may fail or be suppressed in the case. If the audio process fails, backup continues without it and logs a warning. This is not a verified keep-awake mechanism or FOTA power requirement. Do not combine it with check-only.

@@ -33,15 +33,21 @@ def allowed(address, pilot, extended):
     return any(address in r for r in TARGET_RANGES) if extended else address in (PILOT_ADDRESSES if pilot else ADDRESSES)
 
 
-def request(address, partner, *, pilot=False, extended=False):
-    require(allowed(address, pilot, extended), 'Address outside allowed range')
-    inner = struct.pack('<BBHHBBI', 5, 0x5a, 8, 0x0403, 0, 1, address)
+def validate_chunk(address, pages, pilot, extended):
+    require(pages in (1, 2, 4, 8, 16), 'Unsupported page count')
+    require(pages == 1 or not (pilot or extended), 'Multi-page reads restricted to identity-sector benchmark')
+    require(all(allowed(address+i*PAGE, pilot, extended) for i in range(pages)), 'Address outside allowed range')
+
+
+def request(address, partner, *, pilot=False, extended=False, pages=1):
+    validate_chunk(address, pages, pilot, extended)
+    inner = struct.pack('<BBHHBBI', 5, 0x5a, 8, 0x0403, 0, pages, address)
     return (b'\x05\x5a' + struct.pack('<H', len(inner)+4) +
             b'\x01\x0d\x05\x07' + inner) if partner else inner
 
 
-def decode(frame, address, partner, *, pilot=False, extended=False):
-    require(allowed(address, pilot, extended), 'Address outside allowed range')
+def decode(frame, address, partner, *, pilot=False, extended=False, pages=1):
+    validate_chunk(address, pages, pilot, extended)
     require(len(frame) >= 6 and len(frame) == 4 + int.from_bytes(frame[2:4], 'little'),
             'Invalid frame length')
     if partner:
@@ -53,7 +59,7 @@ def decode(frame, address, partner, *, pilot=False, extended=False):
             frame[4:6] == b'\x03\x04', 'Unexpected storage response')
     require(len(frame) == 4 + int.from_bytes(frame[2:4], 'little'), 'Invalid inner length')
     require(frame[6] == 0, 'Storage read rejected')
-    require(len(frame) == 14 + PAGE, 'Incorrect page length')
+    require(len(frame) == 14 + PAGE*pages, 'Incorrect page length')
     _, storage, _, _, actual = struct.unpack_from('<BBBBI', frame, 6)
     require(storage == 0 and actual == address, 'Address/storage mismatch')
     return frame[14:]
@@ -83,9 +89,12 @@ async def identities(client, timeout):
     return sides, versions
 
 
-async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False, extended=False):
+async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=False, extended=False, chunk_pages=1):
     require(0 < len(addresses) <= 16 and all(allowed(a, pilot, extended) for a in addresses), 'Invalid read block')
     require(tuple(addresses) == tuple(range(addresses[0], addresses[0]+len(addresses)*PAGE, PAGE)), 'Noncontiguous read block')
+    require(chunk_pages in (1, 2, 4, 8, 16) and len(addresses)%chunk_pages == 0, 'Invalid chunk size')
+    for address in addresses[::chunk_pages]:
+        validate_chunk(address, chunk_pages, pilot, extended)
     service = client.services.get_service(SERVICE)
     require(service is not None, 'Missing RACE service')
     rx, tx = service.get_characteristic(RX), service.get_characteristic(TX)
@@ -118,16 +127,16 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
                 require(ack, 'Missing relay ACK')
             else:
                 require(cid == b'\x03\x04', 'Unexpected relay reply')
-            return decode(frame, address, partner, pilot=pilot, extended=extended)
+            return decode(frame, address, partner, pilot=pilot, extended=extended, pages=chunk_pages)
 
     await asyncio.wait_for(client.start_notify(rx, notify), timeout)
     try:
         pages = []
-        for address in addresses:
+        for address in addresses[::chunk_pages]:
             if not client.is_connected:
                 raise ConnectionError('Disconnected before page read')
             try:
-                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot, extended=extended), response=True), timeout)
+                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot, extended=extended, pages=chunk_pages), response=True), timeout)
                 pages.append(await asyncio.wait_for(receive(address), timeout))
             except TimeoutError as exc:
                 raise TimeoutError(f'Page {address:#x}, partner={partner}: timed out') from exc

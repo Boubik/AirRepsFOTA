@@ -12,7 +12,8 @@
 ## Next
 
 - [ ] Complete and audit the .153 target-section backup.
-- [ ] Verify early-exit scan and test larger read sizes in a separate bounded experiment.
+- [x] Implement bounded multi-page benchmark and adaptive BLE connection timeout.
+- [ ] Verify early-exit scan, larger read sizes and optional audio activity on hardware.
 - [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
 - [ ] Corroborate TWS FOTA transaction semantics and upgrade path.
 - [ ] Establish a real recovery mechanism.

@@ -71,8 +71,10 @@ def save_block(root, start, refs, images, *, extended=False):
     return m
 
 
-async def bind(client, timeout, refs):
+async def bind(client, timeout, refs, *, expected=None):
     initial = await identities(client, timeout)
+    if expected is not None:
+        require(initial == expected, 'Identity changed before binding')
     for i, side in enumerate(initial[0]):
         page = await read_pass(client, timeout, bool(i), addresses=(0x14800,))
         identity_page(page, side)
@@ -81,10 +83,13 @@ async def bind(client, timeout, refs):
     return initial
 
 
-async def run(client, timeout, root, refs, limit, *, extended=False):
+async def run(client, timeout, root, refs, limit, *, extended=False, initial=None):
     blocks = TARGET_BLOCKS if extended else BLOCKS
-    logging.info('Checking live identities against reference backup')
-    initial = await bind(client, timeout, refs)
+    if initial is None:
+        logging.info('Checking live identities against reference backup')
+        initial = await bind(client, timeout, refs)
+    else:
+        logging.info('Reusing immediately preceding verified readiness in this BLE session')
     logging.info('Identity verified: Agent=%s, Partner=%s, firmware=%s', *initial[0], initial[1][0])
     done = {}
     for start in blocks:
@@ -107,10 +112,11 @@ async def run(client, timeout, root, refs, limit, *, extended=False):
             logging.info('  %s: pass 2/2 and compare', side)
             second = await read_pass(client, timeout, bool(i), addresses=addresses, pilot=True, extended=extended)
             require(first == second, 'Repeated block reads differ')
-            require(await identities(client, timeout) == initial, 'Roles changed during second pass')
+            if i == 0:
+                require(await identities(client, timeout) == initial, 'Roles changed during second pass')
             images[side] = first
         logging.info('  Rechecking identity and saving checkpoint')
-        require(await bind(client, timeout, refs) == initial, 'Identity changed during block')
+        require(await bind(client, timeout, refs, expected=initial) == initial, 'Identity changed during block')
         done[start] = save_block(root, start, refs, images, extended=extended)
         created += 1
         elapsed = max(time.monotonic()-started, 0.001)
