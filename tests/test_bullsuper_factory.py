@@ -27,9 +27,10 @@ class BullSuperFactoryTests(unittest.TestCase):
         self.assertIsNone(r['link_parameter'])
 
     def test_other_chip_families_not_ex(self):
-        for chip,controller in CONTROLLERS.items():
-            if chip in ('AB1562','AB1562E'):
-                continue
+        for chip,controller in (('AB155x','AB155xFotaControl'),
+                                ('AB1568','AB1568FotaControl'),
+                                ('AB1565_DUAL','AB1568RelayFotaControl'),
+                                ('AB1568_DUAL','AB1568RelayFotaControl')):
             r=describe(chip,'PROTOCOL_SPP',connector_available=True,chip_initialized=True)
             self.assertEqual(r['controller'],controller)
             self.assertIsNone(r['manager'])
