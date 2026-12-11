@@ -1,5 +1,7 @@
 """Offline diagnostic bundle integration and cross-session checks."""
 import hashlib
+from contextlib import nullcontext, redirect_stdout
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +9,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from airreps.airreps_fota import TWS_SEQUENCE, decode_query
-from airreps.diagnostic_bundle import (FORMAT, FILES, capture, inspect, publish, validate_complete)
+from airreps.diagnostic_bundle import (FORMAT, FILES, capture, inspect, publish, validate_complete, main)
 from airreps.diagnostic_compare import compare
 from airreps.fota_info import new_report, summarize_queries, DEST_REQUEST, OBSERVED_PARTNER_FOUND
 from airreps.telemetry import REQUEST, ACK, PARTNER_REQUEST, RELAY_ACK
@@ -164,3 +166,27 @@ class BundleTests(unittest.IsolatedAsyncioTestCase):
                          dict(before='ffff',after='0000'))
         self.assertFalse(r['battery_route_observations']['agent']['routed_to_same_reported_side'])
         self.assertFalse(r['physical_battery_mapping_verified'])
+
+
+    def test_cli_failure_seals_partial_reports(self):
+        dest=self.root/'partial'
+        async def fake_probe(address,timeout,attempts,verifier):
+            await verifier(None,timeout)
+        async def failed_capture(client,timeout,refs,backup_root,raw,info,link,**kwargs):
+            raw['queries']={'partial':{'error':'Test'}}
+            info['phase']='fota_queries'
+            raise TimeoutError('Test interruption')
+        with patch('sys.argv',['diagnostic-bundle',str(dest),'--out',str(self.root)]), \
+             patch('airreps.diagnostic_bundle.reference',return_value={}), \
+             patch('airreps.diagnostic_bundle.guard',return_value=nullcontext()), \
+             patch('airreps.diagnostic_bundle.choose',new=AsyncMock(return_value='fake')), \
+             patch('airreps.diagnostic_bundle.probe',side_effect=fake_probe), \
+             patch('airreps.diagnostic_bundle.capture',side_effect=failed_capture), \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(main(),1)
+        r=inspect(dest)
+        self.assertFalse(r['manifest']['complete'])
+        self.assertIn('TimeoutError',r['manifest']['error'])
+        self.assertEqual(r['reports']['info.json']['phase'],'fota_queries')
+        self.assertIn('partial',r['reports']['probe.json']['queries'])
+        self.assertFalse(r['flash_allowed'])
