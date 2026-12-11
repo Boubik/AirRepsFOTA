@@ -57,8 +57,16 @@ def validate(raw):
         _require(payload==struct.pack('<BBBI',1,255,0,0x244000))
         return 'workspace_status'
     if command==b'\x31\x04':
-        _require(payload in tuple(struct.pack('<BBBII',1,255,0,address,length)
-                                  for address in (0x15000,0x244000) for length in (4096,16384)))
+        _require(len(payload)==11)
+        count,recipient,storage,address,length=struct.unpack('<BBBII',payload)
+        _require((count,recipient,storage)==(1,255,0))
+        # Exactly 28 bounded 64 KiB workspace windows; the final one
+        # overlaps its predecessor and ends at the reported partition end.
+        fixed=(address in (0x15000,0x244000) and length in (4096,16384,65536))
+        window=(length==65536 and
+                (address in range(0x244000,0x244000+27*65536,65536)
+                 or address==0x244000+0x1bb000-65536))
+        _require(fixed or window)
         return 'workspace_hash'
     raise ValueError('Outbound RACE policy rejected command')
 
