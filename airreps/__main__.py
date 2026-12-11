@@ -20,6 +20,7 @@ COMMANDS = {
     'diagnostic-inspect': ('diagnostic_compare', 'Validate a retained diagnostic bundle offline'),
     'diagnostic-compare': ('diagnostic_compare', 'Compare two retained diagnostic bundles offline'),
     'apk-callgraph': ('apk_callgraph', 'Analyze symbolic method references and normal-flow reachability'),
+    'bullsuper-queue': ('bullsuper_queue', 'Inspect pinned SDK stage queues and synthetic interruptions offline'),
     'bullsuper-settings': ('bullsuper_settings', 'Inspect pinned SDK settings and filesystem evidence offline'),
     'bullsuper-factory': ('bullsuper_factory', 'Inspect pinned BullSuper factory and activation evidence offline'),
     'bullsuper-state': ('bullsuper_states', 'Inspect hypothetical pinned BullSuper state-handler effects offline'),
