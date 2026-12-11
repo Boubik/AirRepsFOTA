@@ -139,7 +139,8 @@ async def collect(client, timeout, refs, report, *, initial=None, workspace=Fals
     report['battery']['route_binding_verified'] = True
     if 'workspace_hash' in report:
         report['workspace_hash']['route_binding_verified'] = True
-    report.update(information_complete=True, reference_binding_verified=True, phase='complete')
+    report.update(information_complete=True, reference_binding_verified=True, phase='complete',
+                  reference_identity_sha256=dict(refs))
     return report
 
 
