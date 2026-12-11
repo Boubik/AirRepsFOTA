@@ -52,11 +52,15 @@ def publish(root,name,value):
 
 async def capture(client,timeout,refs,backup_root,raw,info,link,*,cycles=3,
                   workspace=False,workspace_hash=False):
+    logging.info('Bundle 1/4: verify both live identities against reference')
     initial=await bind(client,timeout,refs)
+    logging.info('Bundle 2/4: collect FOTA and battery observations')
     await collect(client,timeout,refs,info,initial=initial,workspace=workspace,
                   hash_root=backup_root if workspace_hash else None,raw_queries=raw)
     info['diagnostic_readiness']=evaluate(info)
+    logging.info('Bundle 3/4: observe %d link cycles',cycles)
     await observe(client,timeout,refs,link,cycles=cycles,expected=initial)
+    logging.info('Bundle 4/4: final reference binding')
     require(await bind(client,timeout,refs,expected=initial)==initial and client.is_connected,
             'Final bundle binding failed')
 
@@ -158,11 +162,15 @@ def main():
     p.add_argument('--reference',type=Path,default=Path('backups/identity-sector-01'))
     p.add_argument('--out',type=Path,default=Path('backups/range-pilot-01'))
     p.add_argument('--timeout',type=float,default=15)
+    p.add_argument('--connect-attempts',type=int,choices=range(1,6),default=1,help='Pre-query connection attempts only')
+    p.add_argument('--verbose',action='store_true',help='Detailed BLE and raw packet logging')
     p.add_argument('--cycles',type=int,choices=range(1,11),default=3)
     p.add_argument('--workspace',action='store_true')
     p.add_argument('--workspace-hash',action='store_true')
     a=p.parse_args()
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
+                        format='%(asctime)s %(levelname)s %(message)s',datefmt='%H:%M:%S')
+    logging.info('Read-only diagnostic bundle: keep both buds in open, unplugged case; keep Mac awake')
     raw=dict(flash_allowed=False)
     info=dict(new_report(),reconnects=0)
     link=dict(observation_complete=False,flash_allowed=False)
@@ -185,13 +193,14 @@ def main():
                 async def verify(client,timeout):
                     return await capture(client,timeout,refs,a.out,raw,info,link,cycles=a.cycles,
                                          workspace=a.workspace,workspace_hash=a.workspace_hash)
-                await probe(address,a.timeout,1,verifier=verify)
+                await probe(address,a.timeout,a.connect_attempts,verifier=verify)
             asyncio.run(start())
         validate_complete(reports)
     except KeyboardInterrupt:
         status,error=130,'Cancelled'
     except Exception as exc:
         status,error=1,f'{type(exc).__name__}: {exc}'
+        logging.error('Diagnostic bundle interrupted: %s',error)
     manifest=dict(format=FORMAT,complete=status==0,error=error,files={},flash_allowed=False,
                   tool_version=(Path(__file__).resolve().parent.parent/'VERSION').read_text().strip(),
                   python_version=platform.python_version(),platform=platform.system(),
@@ -199,6 +208,7 @@ def main():
                   options=dict(cycles=a.cycles,timeout_seconds=a.timeout,workspace=a.workspace,
                                workspace_hash=a.workspace_hash))
     try:
+        logging.info('Saving %s diagnostic bundle locally', 'complete' if status==0 else 'partial')
         for name,value in reports.items():
             manifest['files'][name]=publish(a.destination,name,value)
         publish(a.destination,'manifest.json',manifest)
