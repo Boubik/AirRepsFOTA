@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 from airreps.outbound_policy import send_readonly
+from airreps.diagnostic_readiness import evaluate as evaluate_readiness
 import json
 import logging
 from pathlib import Path
@@ -202,6 +203,7 @@ def main():
             report['battery']['route_binding_verified'] = False
         if 'workspace_hash' in report:
             report['workspace_hash']['route_binding_verified'] = False
+    report['diagnostic_readiness'] = evaluate_readiness(report)
     print(json.dumps(report, indent=2))
     return status
 
