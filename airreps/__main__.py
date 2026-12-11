@@ -36,6 +36,8 @@ COMMANDS = {
     'race-capture': ('race_capture', 'Analyze captured RACE payload chunks offline'),
     'link-check': ('link_check', 'Observe bounded read-only BLE link cycles'),
     'combined-preflight': ('combined_preflight', 'Cross-check diagnostics, firmware and archive offline'),
+    'workspace-review': ('workspace_review', 'Review historical digest map and candidate packages offline'),
+    'update-trace': ('update_trace', 'Compare captured updater exchanges with SDK-derived profiles offline'),
     'fota-info': ('fota_info', 'Read FOTA information and experimental TWS/battery telemetry'),
     'fota-plan': ('fota_plan', 'Simulate the legacy dual-FOTA queue offline'),
     'journal-inspect': ('transaction_journal', 'Inspect a synthetic stage journal offline; never resume'),
