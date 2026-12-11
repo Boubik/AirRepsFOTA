@@ -44,6 +44,7 @@ async def observe(client,timeout,refs,report,*,cycles=3,expected=None):
     require(expected is None or initial==expected,'Role or version changed before link observation')
     report['agent_side'],report['partner_side']=initial[0]
     for index in range(1,cycles+1):
+        logging.info('Link observation cycle %d/%d: destinations, battery and identity binding',index,cycles)
         dest=await measured('destinations',read_destinations,client,timeout)
         a=await measured('battery_agent',read_battery,client,timeout)
         require(await measured('binding_after_agent',bind,client,timeout,refs,expected=initial)==initial,
@@ -54,6 +55,7 @@ async def observe(client,timeout,refs,report,*,cycles=3,expected=None):
         report['cycles'].append(dict(index=index,destination_pattern_matches=dest['matches_partner_found_trace'],
                                      agent_role_0_percent=a,partner_role_0_percent=b))
         report['completed_cycles']=index
+        logging.info('Link observation cycle %d/%d complete (role-0 samples: Agent %d%%, Partner %d%%)',index,cycles,a,b)
     report.update(phase='complete',observation_complete=True,reference_identity_sha256=dict(refs))
     return report
 
