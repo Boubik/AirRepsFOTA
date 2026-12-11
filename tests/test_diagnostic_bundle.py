@@ -1,5 +1,4 @@
 """Offline diagnostic bundle integration and cross-session checks."""
-import asyncio
 import hashlib
 import json
 from pathlib import Path
@@ -8,7 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from airreps.airreps_fota import TWS_SEQUENCE, decode_query
-from airreps.diagnostic_bundle import (FORMAT, FILES, capture, inspect, publish, validate_complete, main)
+from airreps.diagnostic_bundle import (FORMAT, FILES, capture, inspect, publish, validate_complete)
 from airreps.diagnostic_compare import compare
 from airreps.fota_info import new_report, summarize_queries, DEST_REQUEST, OBSERVED_PARTNER_FOUND
 from airreps.telemetry import REQUEST, ACK, PARTNER_REQUEST, RELAY_ACK
@@ -137,3 +136,31 @@ class BundleTests(unittest.IsolatedAsyncioTestCase):
         seal(self.root/'b',b)
         with self.assertRaisesRegex(ValueError,'different reference'):
             compare(self.root/'a',self.root/'b')
+
+
+    def test_role_swap_and_raw_state_change(self):
+        import struct
+        a,b=evidence(),evidence()
+        old=b['probe.json']['queries']
+        new={'build':old['build']}
+        for name in ('identity','version','tws_partition','state'):
+            direct=bytes.fromhex(old[name]['inner_hex'])
+            partner=bytes.fromhex(old[name+'_partner']['inner_hex'])
+            if name=='state':
+                partner=partner[:-2]+b'\x00\x00'
+            new[name]=decode_query(name,partner)
+            relay=b'\x05\x5d'+struct.pack('<H',len(direct)+4)+b'\x01\x0d\x05\x07'+direct
+            new[name+'_partner']=decode_query(name+'_partner',relay)
+        b['probe.json']['queries']=new
+        initial=(('left','right'),('31.6.505.23',)*2)
+        b['info.json']['sides']=summarize_queries(new,initial)
+        b['info.json']['battery'].update(agent_side='left',partner_side='right')
+        b['link.json'].update(agent_side='left',partner_side='right')
+        seal(self.root/'a',a)
+        seal(self.root/'b',b)
+        r=compare(self.root/'a',self.root/'b')
+        self.assertTrue(r['agent_changed'])
+        self.assertEqual(r['per_side_observed_changes']['left']['state_hex'],
+                         dict(before='ffff',after='0000'))
+        self.assertFalse(r['battery_route_observations']['agent']['routed_to_same_reported_side'])
+        self.assertFalse(r['physical_battery_mapping_verified'])
