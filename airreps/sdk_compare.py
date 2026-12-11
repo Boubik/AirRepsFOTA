@@ -25,6 +25,8 @@ KEY_METHODS=(
     'startUpdateDualFotaPartition(Ljava/lang/String;Ljava/lang/String;)V',
     'startUpdateDualFileSystemPartition(Ljava/lang/String;Z)V',
     'startSingleCommit()V','startTwsCommit()V',
+    'handleTwsQueriedStates()V','handleQueriedStates(I)V',
+    'setAgentFotaState([B)V','setClientFotaState([B)V',
 )
 
 
