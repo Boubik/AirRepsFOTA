@@ -11,6 +11,7 @@ from airreps.bullsuper_factory import FOTA
 from airreps.bullsuper_queue import queue
 from airreps.fota_codec import CRC_TABLE, REVERSE, crc8
 from airreps.modern_control import PROFILE_1562, fixture_evidence
+from airreps import modern_response
 
 CRC='Lcom/airoha/libutils/CRC8;->'
 C=FOTA+'stage/forSingle/FotaStage_05_Commit;->'
@@ -98,7 +99,11 @@ def phase_model(transfer,*,phase,fault_at=None,fault=None,prior_commit=None):
                 break
             entry=dict(row,synthetic_placeholder_only=True)
             if row['stage'] in PROFILE_1562:
-                entry['offline_request_fixture']=fixture_evidence(row['stage'],partner=row['role']=='partner')
+                partner=row['role']=='partner'
+                entry['offline_request_fixture']=fixture_evidence(row['stage'],partner=partner)
+                if row['stage'] in modern_response.SUPPORTED:
+                    entry['synthetic_response_fixture']=modern_response.confirm(
+                        modern_response.synthetic_reply(row['stage'],partner=partner),row['stage'],partner=partner)
             prefix.append(entry)
     effects=[r['side'] for r in prefix+([pending] if pending else [])
              if r['stage'] in ('commit','detach_reset')]
