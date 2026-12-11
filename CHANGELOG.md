@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.5
+
+- Stop both shared BLE probes immediately on typed unavailable-adapter errors (including powered-off Bluetooth); do not consume connection or guarded reconnect retry budgets. Provide an actionable error. Older Bleak without the typed exception retains prior behavior.
+- Show six numbered hash queries, completion of per-side checks and final reference binding; keep verbose packets opt-in and suppress repeated low-level identity query INFO lines only in normal fota-info. Preserve all ten hash-sample pair bindings and the separate final binding. No changes to commands or allowed addresses.
+- Hardware log evidence: both 0x15000 SHA-256 calibrations and both repeated 0x244000 samples on each side passed; all four workspace hashes equal SHA-256 of 4096 FF bytes. User interrupted during binding after the last hash, so no complete hash JSON. Later baseline passed. No independent workspace readback or whole-workspace proof.
+
 ## 0.67.4
 
 - Experimental workspace status/hash: report subscription, GATT write acknowledgement, RACE reply and cleanup timeouts separately, including received chunk/frame counts and connection state. Optional `fota-info --verbose` logs raw diagnostic packets; normal progress remains visible. Two new timeout-context regression tests. No changes to outbound command bytes or allowed flash ranges.
