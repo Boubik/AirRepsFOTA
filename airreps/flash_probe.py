@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from airreps.outbound_policy import send_readonly
+from airreps.devices import bluetooth_unavailable,log_bluetooth_unavailable
 from contextlib import suppress
 import hashlib
 import json
@@ -124,6 +125,9 @@ async def probe(address, timeout, attempts, *, verifier=verify, stop=None):
             logging.info('BLE session disconnected')
             return result
         except Exception as exc:
+            if bluetooth_unavailable(exc):
+                log_bluetooth_unavailable(exc)
+                raise
             if entered or attempt + 1 == attempts:
                 raise
             logging.warning('Connection attempt failed before queries: %s; next attempt uses alternate discovery mode in 2s. Keep case open.', type(exc).__name__)
