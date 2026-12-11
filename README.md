@@ -2,7 +2,7 @@
 
 **Experimental native BLE diagnostics and read-only firmware backup for Airoha TWS earbuds.**
 
-Current development preview: **0.66.0** · [Changelog](CHANGELOG.md)
+Current development preview: **0.67.0** · [Changelog](CHANGELOG.md)
 
 > Not a firmware updater yet. No erase, flash programming, FOTA start/commit, reboot or recovery commands are implemented. Use only on your own devices. A verified backup does not establish a working restore path.
 
@@ -32,7 +32,7 @@ Keep the earbuds charged, paired as an audio device and close to the computer. F
 | --- | --- |
 | Native BLE identity and version diagnostics | Hardware verified |
 | Agent/Partner flash-page reads and identity sector backup | Hardware verified |
-| Resumable target-section backup | Hardware tested, incomplete coverage |
+| Resumable target-section backup | Hardware verified for the .153 target sections; not full flash |
 | Reconnect after read interruption | Observed on hardware |
 | Firmware package inspection and offline preflight | Offline tested |
 | Battery role-0 and available-destination queries | Direct BLE verified; relayed battery pending hardware verification |
@@ -42,7 +42,13 @@ Keep the earbuds charged, paired as an audio device and close to the computer. F
 | Audio keepalive | Opt-in macOS experiment |
 | Unified FOTA information report | Direct BLE collection verified; new Partner battery query pending |
 | Candidate package catalog checks | Both .153 and .190 pairs match pinned community hashes |
-| TWS FOTA and recovery | Not implemented |
+| Stateful virtual update, commit and journal | Offline tested, no device writes |
+| Virtual recovery | Abstract independent restore assumed |
+| Live TWS FOTA and recovery | Not implemented / not qualified |
+
+## First hardware regression after the offline milestone
+
+Follow the [0.67.0 read-only qualification checklist](docs/HARDWARE_REGRESSION.md#0670-first-regression-after-the-offline-milestone). Reuse existing verified references and the original archive; no update or repeat full backup is required. Run `python -m airreps ex1562-lab --self-test` without hardware first.
 
 ## Documentation
 
