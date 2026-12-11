@@ -131,3 +131,8 @@ These commands can also be tested on the unchanged pair; expect consistent origi
 ## Source-only precheck (0.62.0)
 
 Run `python -m airreps ex1562-lab --source-only BullSuper.apk` locally with the exact private research APK before the file-backed qualification. This validates the repository parser's source pins without needing any of the original firmware inputs. It is not an update or a recovery test. As of 0.62.0, an incomplete `probe` has a nonzero exit status and preserves its JSON output; retain it and stop the checklist on failure. Do not use a guessed header, device reset, or a firmware write to test the static findings.
+
+
+## Original section re-observation (0.63.0)
+
+The optional `recovery-review` archive comparison is for the unchanged or again-reporting-.23 pair only. For a future separate observation, use a new reference and new backup checkpoint directory, never reuse the original checkpoints as fresh evidence. Audit/export the complete .153 target coverage with the original pinned candidate pair, then compare the newly exported ZIP with the original ZIP using `--original-archive` and `--observed-archive`. Preserve both archives and stop on any mismatch. This is a read-only byte comparison, not an instruction to perform a recovery or intentionally interrupt an update. No independent recovery route has been demonstrated.
