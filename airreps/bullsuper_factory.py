@@ -79,7 +79,9 @@ def source_check(path, *, pins=PINS, offer_sites=None):
     for owner in ('Lcom/airoha/libbase/RaceCommand/packet/RacePacket;',
                   'Lcom/airoha/libbase/relay/RaceCmdRelayPass;',
                   'Lcom/airoha/libbase/relay/Dst;',
-                  'Lcom/airoha/liblinker/host/TxScheduler;'):
+                  'Lcom/airoha/liblinker/host/TxScheduler;',
+                  'Lcom/airoha/libbase/relay/RelayRespExtracter;',
+                  'Lcom/airoha/libutils/Converter;'):
         if any(sig.startswith(owner+'->') for sig in pins):
             prefixes+=(owner,)
     for prefix in prefixes:
