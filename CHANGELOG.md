@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.57.0
+
+- Add ex1562-lab, combining pinned BullSuper nominal transfer queues with the existing explicitly legacy synthetic workspace comparison, erase and page-replay model. Check exact candidate packages and original target-section archive before file-backed laboratory runs; validate the union of 49 method pins and 61 offer sites.
+- Add standalone self-test covering 216 synthetic cases, including all workspace scenario pairs, each interruption boundary and readback faults. Ten regression tests; no modern wire protocol, filesystem transfer, live skip, commit, reset or recovery implementation.
+
 ## 0.56.0
 
 - Inspect actual BullSuper PartialSkip digest-map branches, persistent difference flags and registered stage objects. Add pinned offline bullsuper-skip report for the per-role getSkipType decision, strict normalized-evidence completeness, flag/digest contradictions and static skip registrations.
