@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 import hashlib
 import unittest
 
@@ -50,9 +51,8 @@ class CodecTests(unittest.TestCase):
             self.assertFalse(r['flash_allowed'])
 
     def test_original_packages_if_available(self):
-        root=Path(os.environ.get('FOTA_FIXTURES','fixtures'))
         for side,crc in (('left',0x8e),('right',0xeb)):
-            p=next(root.rglob('*153_'+side+'_FotaPackage.bin'),None)
+            p=firmware_fixture('153',side)
             if p is None: self.skipTest('Private firmware fixtures unavailable')
             data=p.read_bytes()
             self.assertEqual(crc8(data[:256]),crc)
