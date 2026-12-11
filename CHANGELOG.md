@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.56.0
+
+- Inspect actual BullSuper PartialSkip digest-map branches, persistent difference flags and registered stage objects. Add pinned offline bullsuper-skip report for the per-role getSkipType decision, strict normalized-evidence completeness, flag/digest contradictions and static skip registrations.
+- Ten pinned instruction bodies, 128 hypothetical map contexts and nine regression tests. No executable queue filtering, range selection, raw response parser, live skip, resume or firmware writes.
+
 ## 0.55.0
 
 - Trace actual BullSuper Queue.offer object registers and method bodies; add pinned nominal dual-stage transfer, filesystem, commit and reset queue reports, with background-mode branches and hypothetical physical-side labels.
