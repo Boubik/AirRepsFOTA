@@ -100,3 +100,54 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         result=await session(c,TWS_SEQUENCE,.1)
         self.assertIn('overflowing diagnostic receive stream',result['identity']['error'])
         self.assertEqual(len(c.writes),2)
+
+    async def test_exchange_uses_shared_deadline(self):
+        import asyncio
+        c=TWSClient()
+        handle=None
+        async def slow_write(tx,data,response):
+            nonlocal handle
+            await asyncio.sleep(.08)
+            handle=asyncio.get_running_loop().call_later(.08,c.callback,None,c.replies[data])
+        c.write_gatt_char=slow_write
+        # Both portions individually fit, but the combined exchange does not.
+        try:
+            with self.assertRaisesRegex(RuntimeError,'TimeoutError'):
+                await session(c,('build',),.12)
+            self.assertTrue(c.stopped)
+        finally:
+            if handle is not None:
+                handle.cancel()
+
+    async def test_malformed_late_callback_wakes_receiver(self):
+        import asyncio
+        c=TWSClient()
+        handle=None
+        async def bad_write(tx,data,response):
+            nonlocal handle
+            handle=asyncio.get_running_loop().call_soon(c.callback,None,hx('00000000'))
+        c.write_gatt_char=bad_write
+        try:
+            with self.assertRaisesRegex(RuntimeError,'Invalid or overflowing diagnostic receive stream'):
+                await session(c,('build',),.2)
+        finally:
+            if handle is not None:
+                handle.cancel()
+
+    async def test_late_duplicate_during_cleanup_invalidates_success(self):
+        c=TWSClient()
+        async def stop(rx):
+            c.callback(None,STATE)
+        c.stop_notify=stop
+        with self.assertRaisesRegex(ValueError,'ambiguous receive stream during notification cleanup'):
+            await session(c,TWS_SEQUENCE,.1)
+
+    async def test_late_frame_revokes_nack_retry(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity_partner']]=hx('055b0300010dff')
+        async def stop(rx):
+            c.callback(None,wrap(IDENTITY_L))
+        c.stop_notify=stop
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertNotIn('relay_rejected_ff',result['identity_partner'])
+        self.assertIn('ambiguous receive stream during notification cleanup',result['identity_partner']['error'])
