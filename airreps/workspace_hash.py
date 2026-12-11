@@ -4,6 +4,7 @@ Calibration uses already-backed-up bytes, read again via the verified storage
 read command. No arbitrary ranges, firmware programming or state changes.
 """
 import asyncio
+from airreps.outbound_policy import send_readonly
 import hashlib
 import logging
 from pathlib import Path
@@ -81,7 +82,7 @@ async def read_hash(client, timeout, records, address, *, partner=False):
     try:
         if not client.is_connected:
             raise ConnectionError('Disconnected before hash query')
-        await asyncio.wait_for(client.write_gatt_char(tx,command,response=True),timeout)
+        await asyncio.wait_for(send_readonly(client, tx, command),timeout)
         result=await asyncio.wait_for(receive(),timeout)
     except BaseException:
         if client.is_connected:
