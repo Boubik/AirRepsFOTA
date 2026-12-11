@@ -218,3 +218,8 @@ Optional read-only test: `python -m airreps fota-info --workspace-hash --reconne
 ### Integrated replay (0.35.0)
 
 The offline fota-plan output includes integrated_replay for each role assignment and integrated_fault_matrix. The model obtains integrity evidence from page replay, rejects mismatched package digest or incomplete confirmation, and stops before simulated commit on failure. The small-payload fault matrix is synthetic. Other transaction confirmations remain synthetic and successful model execution never authorizes device changes. Existing read-only commands are unchanged.
+
+
+### Fixed control request profiles (0.36.0)
+
+The offline fota-plan integrated_replay report now contains control_replays with stage/route, request size/hash and synthetic confirmation result. Seven legacy control request profiles were extracted from the old SDK. Responses are deliberately synthetic, including the different CommitRelay type. No raw command export or live dispatch. A control failure stops the simulation; a second commit failure after the first simulated commit requires reconciliation rather than retry.

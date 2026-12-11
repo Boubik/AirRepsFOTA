@@ -1,7 +1,7 @@
 """Connect the legacy queue model to the page replay, entirely offline.
 
-Only the program and integrity stages consume actual data-plane evidence.
-All other confirmations are synthetic. No live transaction or recovery API.
+Program and integrity consume actual offline data-plane evidence. Selected
+control stages use legacy request codecs and synthetic confirmations. No live transaction or recovery API.
 """
 from dataclasses import replace
 import hashlib
@@ -10,15 +10,20 @@ from airreps.airreps_fota import require
 from airreps.fota_codec import BLANK, PAGE, padded_package
 from airreps.fota_replay import replay, FAULTS
 from airreps.transaction_guard import Transaction
+from airreps.control_codec import PROFILE, FAULTS as CONTROL_FAULTS, replay_control
 
 
-def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None):
+def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, control_fault=None):
     # Lazy import avoids a module-level dependency cycle.
     from airreps.fota_plan import queue
     require(set(packages)==set(hashes)=={'left','right'}, 'Both physical packages required')
     require(agent in packages, 'Invalid agent')
     require((fault_side is None and fault is None and fault_at is None) or
             (fault_side in packages and fault in FAULTS), 'Invalid fault selection')
+    require(control_fault is None or (fault is None and isinstance(control_fault,tuple) and len(control_fault)==3
+            and control_fault[0] in packages and control_fault[1] in PROFILE
+            and (control_fault[2] in CONTROL_FAULTS or (control_fault[1]=='commit' and control_fault[2]=='battery_low'))),
+            'Invalid control fault selection')
     expected_pages={}
     for side,data in packages.items():
         padded=padded_package(data)
@@ -26,6 +31,8 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None):
         expected_pages[side]=sum(padded[i:i+PAGE]!=BLANK for i in range(0,len(padded),PAGE))
     tx=Transaction(queue(agent),hashes,'integrated-model')
     transfers={}
+    controls=[]
+    control_error=None
     evidence={}
     erased=set()
     failure_stage=None
@@ -33,6 +40,16 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None):
     for _ in tx.steps:
         event=tx.begin()
         side=event.side
+        if event.stage in PROFILE:
+            try:
+                r=replay_control(event.stage,partner=event.role=='partner',
+                                 fault=control_fault[2] if control_fault is not None and control_fault[:2]==(side,event.stage) else None)
+                controls.append(dict(r,side=side))
+            except ValueError as exc:
+                failure_stage=dict(side=side,stage=event.stage)
+                control_error=str(exc)
+                tx.cancel('fota_fail')
+                break
         if event.stage=='erase':
             erased.add(side)
         elif event.stage=='program':
@@ -63,7 +80,7 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None):
     report=tx.report()
     return dict(report,agent=agent,transfer_replays=transfers,
                 simulated_readback_sides=sorted(evidence),failure_stage=failure_stage,
-                data_plane_error=error,
+                data_plane_error=error,control_plane_error=control_error,control_replays=controls,
                 other_stage_confirmations_synthetic=True,
                 actual_device_verified=False)
 

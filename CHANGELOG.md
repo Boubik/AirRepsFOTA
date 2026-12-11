@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.36.0
+
+- Add seven fixed legacy dual-FOTA control request profiles from AB1562_UT DEX: start, transaction start, unlock, integrity, write state, stop and commit.
+- Model the distinct CommitRelay response type, reject synthetic malformed/negative responses and integrate control replay into the existing offline transaction.
+- Seven regression tests include failures at every modeled control stage for both roles/sides and low battery on commit. No live command dispatch or activation.
+
 ## 0.35.1
 
 - Fail fota-plan if integrated replay does not complete both sides or differs from the expected simulated commit order. No live change.
