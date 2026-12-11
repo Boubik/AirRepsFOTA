@@ -271,3 +271,8 @@ Existing BLE diagnostics and backup commands now pass through one outbound valid
 ### Experimental Classic RFCOMM diagnostics (0.49.0)
 
 `classic-probe` is separate from BLE and requires an explicitly selected Classic Bluetooth MAC address, independently identified RFCOMM channel and the existing backup lock directory. On macOS it additionally requires an already paired/connected device and optional `pyobjc-framework-IOBluetooth`; on Linux the Python Bluetooth socket backend is used. Only the nine existing TWS information queries can be sent. No memory reads, automatic reconnect, automatic fallback, configuration writes or FOTA operations. The channel used by the unrelated Airoha 1571 airreps-popup implementation is a research lead, not a verified S505 channel. Do not guess a channel or run concurrent BLE tools. macOS synchronous OS open/write calls may exceed the reply timeout; actual backend behavior requires hardware testing. `python -m airreps transport-compare BLE.json CLASSIC.json` re-decodes both complete observations and compares captured build, versions, partition layout and state by reported side. It cannot prove same physical pair, freshness or transport equivalence. Retain outputs privately; raw identity metadata may be present.
+
+
+### Protected APK survey (0.50.0)
+
+`python -m airreps apk-survey APP.apk` reports declared DEX table metadata, SHA-1/Adler-32 comparisons, bytes outside declared data, protection marker paths and relevant UI resource strings. This separate metadata mode does not relax the strict DEX inventory or interpret opaque data as executable code. Resource labels are not verified protocol behavior. No loader execution, extraction, unpacking or publisher authentication.
