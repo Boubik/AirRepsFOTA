@@ -70,7 +70,7 @@ def evaluate(*,last_expected=None,last_observed=None,last_diff=True,
                 reason='no_prefix_target_or_prefix_digest_mismatch'
     return dict(scope='hypothetical_bullsuper_getSkipType',sdk_skip_label=decision,
                 reason=reason,last_diff_after=after_last,prefix_diff_flags_after=list(after_prefix),
-                strict_completeness_gate=replies_complete,
+                replies_complete_claimed=replies_complete,normalized_evidence_complete=decision is not None,
                 original_sdk_missing_data_behavior_reproduced=False,
                 range_selection_modeled=False,live_workspace_verified=False,
                 actual_skip_allowed=False,resume_verified=False,flash_allowed=False)
