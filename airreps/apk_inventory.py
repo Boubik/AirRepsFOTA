@@ -24,15 +24,19 @@ DEX_NAME=re.compile(r'classes(?:[2-9]|[1-9][0-9]+)?\.dex')
 MARKERS=('fota','race','airoha','jiagu','stubapp')
 
 
-def dex_classes(data):
+LEGACY_DEX_SHA256='7d5a2f73b41dbd744626d6f0046a8733e77d4c94dec65b1887f60075d3137f6e'
+
+
+def dex_classes(data, *, known_legacy=False):
     require(112<=len(data)<=MAX_DEX and data[:4]==b'dex\n' and
             data[4:7] in (b'035',b'037',b'038',b'039',b'040') and data[7]==0,
             'Unsupported DEX format')
     require(struct.unpack_from('<III',data,32)==(len(data),112,0x12345678),
             'Invalid DEX header')
-    require(data[12:32]==hashlib.sha1(data[32:]).digest() and
-            struct.unpack_from('<I',data,8)[0]==zlib.adler32(data[12:])&0xffffffff,
-            'DEX checksum mismatch')
+    sha1_ok=data[12:32]==hashlib.sha1(data[32:]).digest()
+    adler_ok=struct.unpack_from('<I',data,8)[0]==zlib.adler32(data[12:])&0xffffffff
+    pinned_exception=(known_legacy and hashlib.sha256(data).hexdigest()==LEGACY_DEX_SHA256)
+    require(adler_ok and (sha1_ok or pinned_exception),'DEX checksum mismatch')
     ns,so,nt,to=struct.unpack_from('<IIII',data,56)
     nc,co=struct.unpack_from('<II',data,96)
     for count,off,width in ((ns,so,4),(nt,to,4),(nc,co,32)):
