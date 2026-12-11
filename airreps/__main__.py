@@ -20,6 +20,7 @@ COMMANDS = {
     'diagnostic-inspect': ('diagnostic_compare', 'Validate a retained diagnostic bundle offline'),
     'diagnostic-compare': ('diagnostic_compare', 'Compare two retained diagnostic bundles offline'),
     'apk-callgraph': ('apk_callgraph', 'Analyze symbolic method references and normal-flow reachability'),
+    'ex1562-lab': ('ex1562_lab', 'Run integrated offline Ex1562 transfer laboratory'),
     'bullsuper-skip': ('bullsuper_skip', 'Inspect pinned SDK PartialSkip evidence offline'),
     'bullsuper-queue': ('bullsuper_queue', 'Inspect pinned SDK stage queues and synthetic interruptions offline'),
     'bullsuper-settings': ('bullsuper_settings', 'Inspect pinned SDK settings and filesystem evidence offline'),
