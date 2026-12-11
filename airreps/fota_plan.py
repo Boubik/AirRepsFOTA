@@ -124,9 +124,14 @@ def build(archive,left,right):
         failures=[simulate(packages,agent,fail_at=i) for i in range(1,len(steps)+1)]
         require(ok['simulation_complete'] and all(not r['simulation_complete'] and not r['flash_allowed'] for r in failures),
                 'Offline failure model invalid')
+        combined=integrated_run(packages,checked['package_sha256'],agent)
+        require(combined['simulation_complete'] is True and
+                combined['simulated_readback_sides']==['left','right'] and
+                combined['simulated_commits']==ok['simulated_commits'] and
+                combined['flash_allowed'] is False, 'Integrated offline replay failed')
         scenarios.append(dict(agent=agent,stages=steps,success=ok,
                               offline_transaction_events=exercise(steps,checked['package_sha256']),
-                              integrated_replay=integrated_run(packages,checked['package_sha256'],agent),
+                              integrated_replay=combined,
                               failure_boundaries_checked=len(failures),
                               ambiguous_commit_boundaries=sum(r['ambiguous_commit'] for r in failures)))
     return dict(mode='offline_model_only',source_apk_sha256=APK_SHA256,

@@ -2,6 +2,10 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.35.1
+
+- Fail fota-plan if integrated replay does not complete both sides or differs from the expected simulated commit order. No live change.
+
 ## 0.35.0
 
 - Connect offline transaction confirmation to actual package page replay and readback-derived evidence for both role assignments.
