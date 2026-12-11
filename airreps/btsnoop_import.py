@@ -26,7 +26,7 @@ def records(raw, connection, tx_handle, rx_handle):
             and tx_handle!=rx_handle,'Explicit distinct ATT handles required')
     pos=16
     fragments={}
-    drops=None
+    ended=False
     count=0
     decoded=0
     while pos<len(raw):
@@ -44,8 +44,9 @@ def records(raw, connection, tx_handle, rx_handle):
         if packet[0]==4:
             require(len(packet)>=3 and len(packet)==3+packet[2],'Malformed HCI event')
             if packet[1]==5 and len(packet)==7 and packet[3]==0 and int.from_bytes(packet[4:6],'little')==connection:
-                if decoded or fragments:
-                    raise ValueError('Selected connection ended; isolate one connection epoch')
+                require(not fragments,'Selected connection ended with incomplete ACL fragment')
+                if decoded:
+                    ended=True
             continue
         if packet[0]!=2:
             continue
@@ -54,6 +55,7 @@ def records(raw, connection, tx_handle, rx_handle):
         require(len(packet)==5+length,'ACL length mismatch')
         if handle&0xfff!=connection:
             continue
+        require(not ended,'Selected ACL handle reused after disconnection; isolate one connection epoch')
         require(handle>>14==0,'Broadcast ACL not supported')
         direction='rx' if flags&1 else 'tx'
         pb=(handle>>12)&3
