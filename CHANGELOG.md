@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.0
+
+- Final offline release audit: require paired FOTA states, installed versions and partition layouts to agree in combined preflight, even when each side matches its respective information capture.
+- Recompute the complete virtual journal plan against supplied package and snapshot bytes after journaled runs; detect re-chained request digest changes when those inputs are available. Standalone inspection without inputs remains structural only.
+- Add exhaustive minimal-frame command-ID allowlist regression (131,072 direct/relay contexts), mutation fixture rejection, full-capacity sparse virtual memory boundary checks and direct transport import checks. Seven new regression tests.
+- Consolidate the hardware checklist and document the release boundary. Offline development preview, not a live updater or hardware recovery implementation.
+
 ## 0.66.0
 
 - Add an exclusive, bounded, SHA-256 chained virtual exchange journal. Persist each planned request digest before apply and its confirmation after validation/readback; detect torn/changed records, invalid ordering, unfinished exchanges and external-head mismatch. Model three crash boundaries for every exchange and both role mappings (108 cases). No automatic retry or resume.
