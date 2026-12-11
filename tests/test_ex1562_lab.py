@@ -75,7 +75,7 @@ class Ex1562LabTests(unittest.TestCase):
                                          flash_allowed=False))
 
     def test_union_pins(self):
-        self.assertEqual(len(merged_pins()),77)
+        self.assertEqual(len(merged_pins()),86)
         with patch('airreps.ex1562_lab.settings.PINS',
                    {next(iter(merged_pins())):'0'*64}):
             with self.assertRaisesRegex(ValueError,'Conflicting'):
