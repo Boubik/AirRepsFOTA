@@ -65,6 +65,7 @@ def assess(packages, hashes, identities, previous, first, second):
             and previous.get('actual_device_verified') is False
             and previous.get('flash_allowed') is False
             and previous.get('agent') in SIDES, 'Expected interrupted synthetic replay')
+    require(previous.get('package_sha256')==hashes, 'Previous synthetic package binding mismatch')
     steps=queue(previous['agent'])
     n=previous.get('stages_confirmed')
     require(type(n) is int and 0<=n<len(steps), 'Invalid confirmed stage prefix')
@@ -117,6 +118,39 @@ def assess(packages, hashes, identities, previous, first, second):
     else:
         classification='original_version_labels_workspace_not_matching'
     return dict(result,classification=classification,reason='manual_review_required')
+
+
+def assess_journal(packages, hashes, identities, path, first, second, *, expected_head=None):
+    """Classify fresh synthetic samples against a validated retained journal.
+
+    A next unconfirmed stage is a queue boundary, not evidence it was sent.
+    Without an externally retained head, even a complete-looking prefix may
+    have lost a valid suffix. This API never returns a resumable transaction.
+    """
+    from airreps.transaction_journal import inspect
+    j=inspect(path,expected_head=expected_head)
+    require(j['package_sha256']==hashes, 'Journal package binding mismatch')
+    require(j['simulation_complete'] is False, 'Journal already records both simulated commits')
+    require(j['journal_state'] in ('aborted','interrupted_in_stage','interrupted_between_stages'),
+            'Invalid interrupted journal state')
+    step=j['next_unconfirmed_stage']
+    require(step is not None,'Missing unconfirmed queue boundary')
+    # assess validates the same queue prefix. The adapter uses the next stage
+    # for conservative classification, not as a claim of a failed request.
+    prior=dict(j,failure_stage=dict(side=step['side'],stage=step['stage']))
+    r=assess(packages,hashes,identities,prior,first,second)
+    return dict(r,history_source='retained_synthetic_journal',
+                journal_state=j['journal_state'],
+                retained_records_verified=j['records_verified'],
+                retained_head_sha256=j['retained_head_sha256'],
+                retained_head_matches_expected=j['retained_head_matches_expected'],
+                retained_next_unconfirmed_stage=step,
+                retained_stage_begin_recorded=j['journal_state']!='interrupted_between_stages',
+                retained_commit_begin_unconfirmed=step['stage']=='commit' and
+                    j['journal_state']!='interrupted_between_stages',
+                prior_commit_outcome_unproven=True,
+                journal_authenticity_verified=False,
+                suffix_loss_detectable=False)
 
 
 def exercise():
