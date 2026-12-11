@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.53.0
+
+- Add pinned BullSuper factory evidence: SDK AB1562/AB1562E branches select AB1562FotaControl and Ex1562, with distinct BLE/SPP link parameters. No S505 chip-enum mapping is inferred.
+- Record separate transfer/apply API and activation-dispatch limitations, including absence of a partner-state check in the inspected dispatch and nonmatching-state reset branch. Add offline bullsuper-factory report pinned to 14 instruction bodies and six regression tests. No live operations or recovery authorization.
+
 ## 0.52.0
 
 - Add pinned offline BullSuper base and Ex1562 dual-state handler models, preserving context-dependent notifications and distinguishing transfer, filesystem, commit and reset observations. Source validation checks the exact APK and seven instruction body SHA-256 digests.
