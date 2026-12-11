@@ -75,7 +75,7 @@ class Ex1562LabTests(unittest.TestCase):
                                          flash_allowed=False))
 
     def test_union_pins(self):
-        self.assertEqual(len(merged_pins()),112)
+        self.assertEqual(len(merged_pins()),123)
         with patch('airreps.ex1562_lab.settings.PINS',
                    {next(iter(merged_pins())):'0'*64}):
             with self.assertRaisesRegex(ValueError,'Conflicting'):
@@ -133,7 +133,7 @@ class Ex1562LabTests(unittest.TestCase):
         from pathlib import Path
         from airreps.bullsuper_queue import OFFER_SITES
         with patch('sys.argv',['ex1562-lab','--source-only','BullSuper.apk']), \
-             patch('airreps.ex1562_lab.factory.source_check',return_value={'matched_method_bodies':112}) as source, \
+             patch('airreps.ex1562_lab.factory.source_check',return_value={'matched_method_bodies':123}) as source, \
              patch('airreps.ex1562_lab.check') as fw, \
              patch('airreps.ex1562_lab.load_original') as archive, \
              redirect_stdout(io.StringIO()) as out:
