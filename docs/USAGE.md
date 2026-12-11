@@ -301,3 +301,8 @@ Existing BLE diagnostics and backup commands now pass through one outbound valid
 ### BullSuper nominal stage queues (0.55.0)
 
 `python -m airreps bullsuper-queue BullSuper.apk` checks the exact pinned research APK/DEX, 15 method instruction digests and 61 Queue.offer invoke offsets. It reports independent transfer, filesystem, commit and reset nominal constructed queues for active/background mode, using a hypothetical left Agent solely to label rows. It also exercises synthetic interruption prefixes; no bytes are sent and no SDK stage is executed. Stage labels and potentially-mutating classifications are research/policy annotations, not verified S505 behavior. Dynamic partial-skip decisions, timers, device responses and callbacks are not modeled. The filesystem, commit and reset reports are separate source observations, not a suggested update sequence or recovery procedure. No live authorization follows from any report.
+
+
+### BullSuper PartialSkip research (0.56.0)
+
+`python -m airreps bullsuper-skip BullSuper.apk` checks the exact APK/primary DEX and ten method instruction digests before reporting a synthetic matrix and static stage-object registrations. The per-role `getSkipType` transcription uses hypothetical normalized map entries, not live responses; missing digest/address evidence withholds the SDK label. A retained false `mIsDiff` may conflict with a later mismatched digest; this is explicitly flagged, never accepted as proof of workspace contents. The report does not reproduce the final completion/skip aggregation, erase-status range generation, or actually filter a queue. `actual_skip_allowed`, `resume_verified` and `flash_allowed` remain false.
