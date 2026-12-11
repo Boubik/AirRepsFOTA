@@ -137,9 +137,54 @@ def storage_protocol_observations():
         modern_integrity_profile_verified=False,actual_device_verified=False,flash_allowed=False)
 
 
+
+# Pinned source evidence for the actual AB1562 stage's serialization path.
+# The shared RacePacket class also exposes a FOTA-mode serializer used by
+# other families; its presence alone does not establish AB1562 use.
+RP='Lcom/airoha/libbase/RaceCommand/packet/RacePacket;->'
+FRAMING_PINS={
+ RP+'getRaw()[B':'8004d7a616383e53bb1505d61d46b879120a1ec4f700b34f453a1cfe8bfb6d31',
+ RP+'getRaw(B)[B':'057c21ea49341213f9d18575dd3dfe287e93a59b64af95bb8b2823475258a1fd',
+ RP+'getRawFotaMode()[B':'12b0583f13347d66ed6cd0cea4ae8188ac3a9f28804ed7a971ee6161d5d5c58e',
+ RP+'getRawMmiMode()[B':'8004d7a616383e53bb1505d61d46b879120a1ec4f700b34f453a1cfe8bfb6d31',
+ RP+'setIsFotaStarted(Z)V':'2147986714f415b68490a66ffcae8482f2a83f31f463fb82a1f121145f3d0a87',
+ factory.FOTA+'stage/FotaStage;->getData()[B':'022013329c987894eb589d17338f6e07fda8575295bcee0aa9bb7edfdb016774',
+ 'Lcom/airoha/libbase/relay/RaceCmdRelayPass;-><init>(Lcom/airoha/libbase/relay/Dst;Lcom/airoha/libbase/RaceCommand/packet/RacePacket;)V':'dcd015bba45330307db2b9f19968f4b68395c882808a567933471ac21735c113',
+ 'Lcom/airoha/libbase/relay/Dst;->toRaw()[B':'67c17c6a71f74e2da9c34f57fc3e2df2ffbd851ed11efa2940d95f6b27545755',
+ 'Lcom/airoha/liblinker/host/TxScheduler;->process()V':'f3fa140a0dddf308be5852b467ef28506e27c9396a7bfd6516337cc5233aef5d',
+}
+
+
+def framing_observations():
+    return dict(scope='static_ab1562_stage_serialization_evidence',
+                source_method_pins=len(FRAMING_PINS),
+                stage_getData_calls='RacePacket.getRaw()',
+                relay_inner_serialization_calls='RacePacket.getRaw()',
+                getRaw_delegates_with_zero_header_modifier=True,
+                shared_fota_mode_serializer_exists=True,
+                inspected_stage_uses_shared_fota_mode_serializer=False,
+                scheduler_calls_getData_interface=True,
+                scheduler_lock_timer_argument_ms=20000,
+                scheduler_lock_is_not_response_deadline=True,
+                runtime_transport_bytes_verified=False,
+                live_fota_mode_verified=False,flash_allowed=False)
+
+
+def verify_source_only(apk):
+    """Use the exact existing integrated source profile without private FW files."""
+    evidence=factory.source_check(apk,pins=merged_pins(),offer_sites=queues.OFFER_SITES)
+    return dict(scope='offline_integrated_apk_source_check',source_check=evidence,
+                diagnostic_protocol_crosscheck=diagnostic_protocol_crosscheck(),
+                storage_protocol_observations=storage_protocol_observations(),
+                activation_source_observations=activation.observations(),
+                framing_source_observations=framing_observations(),
+                candidate_packages_checked=False,backup_archive_checked=False,
+                live_protocol_verified=False,recovery_verified=False,flash_allowed=False)
+
+
 def merged_pins():
     result={}
-    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS,activation.PINS):
+    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS,activation.PINS,FRAMING_PINS):
         for sig,digest in group.items():
             require(sig not in result or result[sig]==digest,'Conflicting research method pins')
             result[sig]=digest
@@ -369,7 +414,9 @@ def qualify_bundle(bundle,archive,left,right,checked):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--bundle',type=Path,help='Optional complete private diagnostic-bundle directory')
-    p.add_argument('--self-test',action='store_true',help='Run synthetic matrix without any input files')
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument('--self-test',action='store_true',help='Run synthetic matrix without any input files')
+    mode.add_argument('--source-only',action='store_true',help='Verify exact BullSuper APK evidence without firmware or backup')
     for name in ('apk','archive','left','right'):
         p.add_argument(name,type=Path,nargs='?')
     a=p.parse_args()
@@ -380,6 +427,11 @@ def main():
             print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults(),
                                   activation_fault_matrix=activation.exercise(model),
                                   activation_source_observations=activation.observations()),indent=2))
+            return 0
+        if a.source_only:
+            require(a.apk is not None and all(x is None for x in paths[1:]) and a.bundle is None,
+                    'Source-only accepts exactly one APK and no bundle')
+            print(json.dumps(verify_source_only(a.apk),indent=2))
             return 0
         require(all(x is not None for x in paths),'Provide APK, original archive and both firmware files')
         evidence=factory.source_check(a.apk,pins=merged_pins(),offer_sites=queues.OFFER_SITES)
@@ -402,6 +454,7 @@ def main():
             diagnostic_protocol_crosscheck=diagnostic_protocol_crosscheck(),
             storage_protocol_observations=storage_protocol_observations(),
             activation_source_observations=activation.observations(),
+            framing_source_observations=framing_observations(),
             activation_fault_matrix=activation.exercise(model),
             storage_fault_matrix=exercise_storage_faults(),
             package_sha256=hashes,original_archive_integrity_checked=True,
