@@ -1,4 +1,4 @@
-"""Experimental legacy SHA256 query, limited to two fixed S505 addresses and 4/16 KiB lengths.
+"""Experimental legacy SHA256 query, limited to fixed S505 calibration and workspace windows.
 
 Calibration uses already-backed-up bytes, read again via the verified storage
 read command. No arbitrary ranges, firmware programming or state changes.
@@ -13,17 +13,20 @@ import struct
 from airreps.airreps_fota import SERVICE, RX, TX, RaceFrames, require
 from airreps.range_backup import bind, check_block
 from airreps.sector_backup import read_pass
-from airreps.workspace_status import START, SECTOR, RELAY_ACK, workspace_record
+from airreps.workspace_status import START, LENGTH, SECTOR, RELAY_ACK, workspace_record
 
 CALIBRATION = 0x15000
 HASH_ID = b'\x31\x04'
 BLANK_SHA = hashlib.sha256(b'\xff'*SECTOR).hexdigest()
 LARGE_SAMPLE = 4*SECTOR
+WIDE_SAMPLE = 16*SECTOR
+WINDOWS = tuple(range(START,START+LENGTH-WIDE_SAMPLE+1,WIDE_SAMPLE)) + (START+LENGTH-WIDE_SAMPLE,)
 
 
 def validate_range(address,length):
-    require(type(address) is int and address in (CALIBRATION,START)
-            and type(length) is int and length in (SECTOR,LARGE_SAMPLE),'Outside fixed hash samples')
+    require(type(address) is int and type(length) is int and
+            ((address in (CALIBRATION,START) and length in (SECTOR,LARGE_SAMPLE,WIDE_SAMPLE))
+             or (length==WIDE_SAMPLE and address in WINDOWS)),'Outside fixed hash samples')
 
 
 def request(records, address, *, partner=False,length=SECTOR):
@@ -92,7 +95,7 @@ async def read_hash(client, timeout, records, address, *, partner=False,length=S
             return decode(frame,address,length=length)
     route='Partner' if partner else 'Agent'
     phase='subscribe'
-    logging.info('Workspace hash %s: subscribe, query 0x0431 at %#x (timeout %.1fs)',route,address,timeout)
+    logging.info('Workspace hash %s: query 0x0431 at %#x, %d bytes (timeout %.1fs)',route,address,length,timeout)
     try:
         await asyncio.wait_for(client.start_notify(rx,notify),timeout)
         try:
@@ -127,7 +130,7 @@ async def sample(client, timeout, refs, initial, sides, root, *, length=SECTOR):
     validate_range(CALIBRATION,length)
     manifest=check_block(Path(root)/f'{CALIBRATION:06x}',CALIBRATION,refs)
     expected_hashes=dict(manifest['sha256'])
-    if length==LARGE_SAMPLE:
+    if length!=SECTOR:
         data={'left':bytearray(),'right':bytearray()}
         for address in range(CALIBRATION,CALIBRATION+length,SECTOR):
             block=Path(root)/f'{address:06x}'
@@ -149,8 +152,20 @@ async def sample(client, timeout, refs, initial, sides, root, *, length=SECTOR):
         records=sides[side]['candidate_partitions']
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed before hash calibration')
         logging.info('Hash calibration: %s, backed-up range %#x',side,CALIBRATION)
-        live=await read_pass(client,timeout,partner,addresses=tuple(range(CALIBRATION,CALIBRATION+length,256)),
-                             pilot=True,extended=True,chunk_pages=16,fast=True)
+        # The storage-read policy is unchanged: at most 16 KiB per pass,
+        # with identity binding between passes in the larger calibration.
+        pieces=[]
+        for offset in range(0,length,LARGE_SAMPLE):
+            stop=min(offset+LARGE_SAMPLE,length)
+            if length> LARGE_SAMPLE:
+                logging.info('  Calibration read %s: %d/%d bytes',side,stop,length)
+            pieces.append(await read_pass(client,timeout,partner,
+                          addresses=tuple(range(CALIBRATION+offset,CALIBRATION+stop,256)),
+                          pilot=True,extended=True,chunk_pages=16,fast=True))
+            if stop<length:
+                require(await bind(client,timeout,refs,expected=initial)==initial,
+                        'Identity changed between calibration reads')
+        live=b''.join(pieces)
         expected=expected_hashes[side]
         require(hashlib.sha256(live).hexdigest()==expected,'Live calibration bytes differ from checkpoint')
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after calibration read')
@@ -174,4 +189,53 @@ async def sample(client, timeout, refs, initial, sides, root, *, length=SECTOR):
     logging.info('Hash 6/6: both calibrations and repeated samples verified; final pair binding still required')
     return dict(sides=results,calibration_verified=True,route_binding_verified=False,
                 workspace_independent_readback_verified=False,workspace_complete=False,
+                resume_verified=False,flash_allowed=False)
+
+
+
+async def scan_workspace(client, timeout, refs, initial, sides, calibration):
+    """Repeated bounded digest coverage, not an independent raw flash read."""
+    require(set(sides)=={'left','right'} and set(initial[0])==set(sides),
+            'Expected both physical sides')
+    require(calibration.get('calibration_verified') is True and
+            set(calibration.get('sides',{}))==set(sides),'Missing 64 KiB calibration')
+    for i,side in enumerate(initial[0]):
+        workspace_record(sides[side]['candidate_partitions'])
+        row=calibration['sides'][side]
+        require(row.get('sampled_length')==WIDE_SAMPLE and row.get('sampled_address')==hex(START)
+                and row.get('role')==('partner' if i else 'agent')
+                and row.get('calibration_matches_checkpoint_and_live_read') is True
+                and row.get('repeat_matches') is True,'Invalid 64 KiB calibration evidence')
+        digest=row.get('workspace_sha256')
+        require(isinstance(digest,str) and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
+                'Invalid calibration digest')
+    blank=hashlib.sha256(b'\xff'*WIDE_SAMPLE).hexdigest()
+    results={}
+    total=2*(len(WINDOWS)-1)
+    completed=0
+    logging.info('Workspace map: %d windows per side, %d additional repeated window pairs',len(WINDOWS),total)
+    for i,side in enumerate(initial[0]):
+        partner=bool(i)
+        records=sides[side]['candidate_partitions']
+        first=calibration['sides'][side]['workspace_sha256']
+        rows=[dict(address=hex(START),length=WIDE_SAMPLE,sha256=first,repeat_matches=True,
+                   matches_erased_digest=first==blank)]
+        for address in WINDOWS[1:]:
+            logging.info('Workspace map %d/%d: %s at %#x, two samples',completed+1,total,side,address)
+            require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed before workspace window')
+            first=await read_hash(client,timeout,records,address,partner=partner,length=WIDE_SAMPLE)
+            require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed between workspace window samples')
+            second=await read_hash(client,timeout,records,address,partner=partner,length=WIDE_SAMPLE)
+            require(first==second,'Workspace window hash samples differ')
+            require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after workspace window')
+            rows.append(dict(address=hex(address),length=WIDE_SAMPLE,sha256=first,repeat_matches=True,
+                             matches_erased_digest=first==blank))
+            completed+=1
+            logging.info('Workspace map %d/%d verified (%s)',completed,total,'FF digest' if first==blank else 'non-FF digest')
+        results[side]=dict(windows=rows,all_windows_match_erased_digest=all(r['matches_erased_digest'] for r in rows))
+    return dict(sides=results,window_count_per_side=len(WINDOWS),window_length=WIDE_SAMPLE,
+                covered_bytes_per_side=LENGTH,all_windows_repeat_match=True,
+                all_windows_match_erased_digest=all(r['all_windows_match_erased_digest'] for r in results.values()),
+                digest_coverage_complete=True,route_binding_verified=False,
+                workspace_independent_readback_verified=False,atomic_snapshot_verified=False,
                 resume_verified=False,flash_allowed=False)
