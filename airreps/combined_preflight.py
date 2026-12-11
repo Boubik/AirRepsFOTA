@@ -94,6 +94,14 @@ def assess(probe_snapshot,info,archive,left,right):
             blockers.append(side+'_candidate_workspace_fit_not_established')
         if missing:
             blockers.append(side+'_target_coverage_incomplete')
+    # Each side may agree with its own captured information while the pair
+    # disagrees with itself. Never treat such observations as consistent.
+    if probe['sides']['left']['installed']!=probe['sides']['right']['installed']:
+        blockers.append('paired_installed_versions_differ')
+    if probe['sides']['left']['state_hex']!=probe['sides']['right']['state_hex']:
+        blockers.append('paired_fota_states_differ')
+    if layout(probe['sides']['left']['records'])!=layout(probe['sides']['right']['records']):
+        blockers.append('paired_partition_layouts_differ')
     if not readiness['diagnostic_observations_consistent']:
         blockers.append('diagnostic_observations_not_consistent')
     checks_pass=not blockers
