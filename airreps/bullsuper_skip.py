@@ -12,6 +12,7 @@ import sys
 
 from airreps.airreps_fota import require
 from airreps.bullsuper_factory import FOTA,source_check
+from airreps.bullsuper_queue import PINS as QUEUE_PINS
 
 C=FOTA+'stage/forSingle/FotaStage_14_ComparePartition;->'
 PINS={
@@ -21,7 +22,26 @@ PINS={
  C+'isCompleted()Z':'348e1413d9312f2fe481e38a13f444f20ca731ffddb69aaaf31cc2c84cf73fdd',
  C+'parsePayloadAndCheckCompeted(I[BBI)Lcom/airoha/libbase/RaceCommand/packet/PacketStatusEnum;':'957b82a6dd722b7937a6c8cb5dc323625075bfae3f55bc0b6e41adf5382a3486',
  FOTA+'stage/FotaStage;->addStageForPartialSkip(Lcom/airoha/libfota1562/stage/IAirohaFotaStage$SKIP_TYPE;Lcom/airoha/libfota1562/stage/FotaStage;)V':'b2db7017dbbaa02cd9ae34254aa00022f44f870a3b994f345c3cdd5090aa3dba',
+    FOTA+'stage/FotaStage;->getStagesForSkip(Lcom/airoha/libfota1562/stage/IAirohaFotaStage$SKIP_TYPE;)Ljava/util/LinkedList;':'a3b6357298ee12c77776a5a238628e7768f311be2c640eca70ff797a1b243342',
+    FOTA+'Airoha1562FotaMgr;->reGenStageQueue(Lcom/airoha/libfota1562/stage/IAirohaFotaStage$SKIP_TYPE;)Ljava/util/Queue;':'638730bee5a80a0febfcd679ff695f59b0b45378a0101d8a4b7de01f5b33d257',
+    **{k:v for k,v in QUEUE_PINS.items() if 'configUpdateAgentFotaPartitionStages' in k or 'configUpdatePartnerFotaPartitionStages' in k},
 }
+
+# Both direct and relay firmware constructors use the same normalized object
+# registrations. These are static observations, not an executable queue filter.
+REGISTRATIONS={
+    'erase_status':{'Compare_stages':('compare_partition',),
+                    'CompareErase_stages':('compare_partition','erase')},
+    'compare_partition':{'Erase_stages':('erase',),'All_stages':('erase','program')},
+}
+
+
+def registrations():
+    return dict(scope='static_firmware_skip_registration_observation',
+                stage_object_registrations={role:REGISTRATIONS for role in ('agent','partner')},
+                queue_regeneration_filters_registered_objects=True,
+                integrity_and_state_not_registered_for_skip_here=True,
+                complete_skip_execution_verified=False,actual_skip_allowed=False,flash_allowed=False)
 
 
 def evaluate(*,last_expected=None,last_observed=None,last_diff=True,
@@ -68,7 +88,10 @@ def evaluate(*,last_expected=None,last_observed=None,last_diff=True,
             else:
                 decision='Erase_stages'
                 reason='no_prefix_target_or_prefix_digest_mismatch'
+    contradiction=(last_expected is not None and last_observed is not None and
+                   last_expected!=last_observed and not last_diff)
     return dict(scope='hypothetical_bullsuper_getSkipType',sdk_skip_label=decision,
+                prior_last_flag_conflicts_with_digest=contradiction,
                 reason=reason,last_diff_after=after_last,prefix_diff_flags_after=list(after_prefix),
                 replies_complete_claimed=replies_complete,normalized_evidence_complete=decision is not None,
                 original_sdk_missing_data_behavior_reproduced=False,
@@ -104,7 +127,7 @@ def main():
     a=p.parse_args()
     try:
         evidence=source_check(a.apk,pins=PINS)
-        print(json.dumps(dict(source_check=evidence,comparison_matrix=exercise(),
+        print(json.dumps(dict(source_check=evidence,comparison_matrix=exercise(),skip_registration_observation=registrations(),
             observations=dict(separate_last_and_prefix_digest_maps=True,
                               all_stages_requires_last_diff_clear_and_final_address=True,
                               getSkipType_is_not_the_final_stage_aggregation=True,
