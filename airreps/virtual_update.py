@@ -110,8 +110,54 @@ class VirtualPair:
         return bytes(self.memory[side])
 
 
+class SimulatedCrash(RuntimeError):
+    """Abrupt test interruption; do not append a terminal record."""
+
+
+CRASH_POINTS=('before_apply','after_apply','after_confirm')
+
+
 def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
-        fault_at=None,fault=None,needs_filesystem=False):
+        fault_at=None,fault=None,needs_filesystem=False,journal_path=None,
+        crash_at=None,crash_point=None,original_images=None,original_hashes=None,
+        recovery_fault_side=None):
+    require((crash_at is None and crash_point is None) or
+            (journal_path is not None and type(crash_at) is int and crash_at>0
+             and crash_point in CRASH_POINTS and fault is None and fault_at is None),
+            'Invalid virtual crash context')
+    require((original_images is None and original_hashes is None and recovery_fault_side is None) or
+            (original_images is not None and original_hashes is not None and
+             recovery_fault_side in (None,*SIDES)), 'Invalid virtual recovery context')
+    from airreps import virtual_journal
+    from airreps.virtual_recovery import validate_baseline
+    if original_images is not None:
+        validate_baseline(original_images,original_hashes)
+    kwargs=dict(background=background,commit=commit,fault_at=fault_at,fault=fault,
+                needs_filesystem=needs_filesystem,crash_at=crash_at,crash_point=crash_point,
+                original_images=original_images,original_hashes=original_hashes,
+                recovery_fault_side=recovery_fault_side)
+    if journal_path is None:
+        return _run(packages,hashes,snapshots,agent,**kwargs)
+    require(set(packages)==set(hashes)==set(snapshots)==set(SIDES) and
+            all(sha(packages[s])==hashes[s] for s in SIDES),'Virtual package hash mismatch')
+    with virtual_journal.Journal(journal_path,packages,hashes,snapshots,agent,
+                                 background,commit,needs_filesystem) as journal:
+        require(crash_at is None or crash_at<=len(journal.header['plan']),'Crash index outside plan')
+        report=_run(packages,hashes,snapshots,agent,journal=journal,**kwargs)
+        journal.finish(report)
+        head=journal.head
+    retained=virtual_journal.inspect(journal_path,expected_head=head)
+    require(retained['confirmed_exchanges']==report['confirmed_exchanges'] and
+            retained['host_confirmed_commit_sides']==report['host_confirmed_commit_sides'],
+            'Retained virtual journal differs from host evidence')
+    report['retained_journal']=retained
+    return report
+
+
+def _run(packages,hashes,snapshots,agent,*,background=False,commit=False,
+         fault_at=None,fault=None,needs_filesystem=False,journal=None,
+         crash_at=None,crash_point=None,original_images=None,original_hashes=None,
+         recovery_fault_side=None):
     """Execute a single virtual transaction; no external transport accepted.
 
     Fault index counts exchanges, not queue stages. Even loss before applying
@@ -143,6 +189,10 @@ def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
             raise ValueError('Virtual mutation passed outbound policy')
         attempted+=1
         pending=dict(exchange=attempted,stage=stage,side=row['side'],address=address)
+        if journal is not None:
+            journal.begin(pending,raw)
+        if crash_at==attempted and crash_point=='before_apply':
+            raise SimulatedCrash('Virtual interruption before apply')
         current=fault if fault_at==attempted else None
         if current=='wrong_readback' and stage!='check_integrity':
             raise ValueError('Readback fault must target integrity exchange')
@@ -154,6 +204,8 @@ def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
             replies=response.synthetic_reply(stage,partner=partner,address=address,status=255)
         else:
             replies=device.apply(raw)
+        if crash_at==attempted and crash_point=='after_apply':
+            raise SimulatedCrash('Virtual interruption after apply')
         if current=='lost_after_apply':
             raise ValueError('No virtual confirmation')
         if current=='duplicate':
@@ -174,9 +226,13 @@ def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
             verified.add(row['side'])
         if stage=='commit':
             confirmed_commits.add(row['side'])
+        if journal is not None:
+            journal.confirm(pending)
         confirmed+=1
         digest.update(hashlib.sha256(raw).digest())
         pending=None
+        if crash_at==attempted and crash_point=='after_confirm':
+            raise SimulatedCrash('Virtual interruption after confirmation')
     def process(phase):
         for row in queue(phase,agent,background=background):
             side,stage=row['side'],row['stage']
@@ -227,7 +283,7 @@ def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
         failure=str(exc)
     finally:
         device.closed=True
-    return dict(scope='stateful_virtual_update_only',agent=agent,package_sha256=dict(hashes),
+    report=dict(scope='stateful_virtual_update_only',agent=agent,package_sha256=dict(hashes),
                 transfer_complete=transfer_complete,virtual_commit_complete=commit_complete and failure is None,
                 filesystem_blocks_commit=commit and needs_filesystem,failed=failure,
                 pending_exchange=pending,attempted_exchanges=attempted,confirmed_exchanges=confirmed,
@@ -240,6 +296,12 @@ def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
                 transport_closed=True,automatic_retries=0,resume_allowed=False,
                 actual_device_verified=False,activation_verified=False,reset_executed=False,
                 recovery_verified=False,flash_allowed=False)
+    if original_images is not None:
+        from airreps.virtual_recovery import trial
+        report['privileged_virtual_recovery_trial']=trial(original_images,original_hashes,
+                    {s:bytes(device.memory[s]) for s in SIDES},targets,device.committed,
+                    fault_side=recovery_fault_side)
+    return report
 
 
 def exercise():
