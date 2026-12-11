@@ -193,3 +193,8 @@ Live read-only: `python -m airreps fota-info --workspace`. This additionally ask
 ### Offline page codec (0.30.0)
 
 The same fota-plan command now includes offline_page_roundtrip for both routes of each physical package. It models one 256-byte page per request, checks CRC and framing, reconstructs the original package in simulated erased memory, and reports request byte counts and stream hashes. No device access, actual flash operations, or raw command export. The actual workspace must not be presumed erased.
+
+
+### Confirmation replay (0.31.0)
+
+The existing offline fota-plan additionally reports offline_confirmation_replay per physical package and route. All responses are synthetic; status, address, relay acknowledgement and final readback are checked in a model. A missing confirmation is ambiguous even if the model applied the page. There is no automatic retry or resume. The output never grants flash permission. No new hardware tests are required to use this offline functionality.

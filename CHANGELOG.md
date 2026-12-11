@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.31.0
+
+- Add offline page-confirmation parser and synthetic response replay with address, status, relay envelope and page-count checks.
+- Model loss before/after apply, incorrect replies, unknown 0xD1 status, CRC rejection and final readback mismatch. No blind retry or resume.
+- Integrate confirmation replay into fota-plan for both physical packages and both routes. Add eight regression tests.
+- No live update commands or new hardware requirements.
+
 ## 0.30.0
 
 - Derive legacy 256-byte page serialization and CRC8 from the supplied AB1562_UT bytecode. Add bounded offline page encoder/decoder and simulated erased-workspace reconstruction for direct and relayed routes.
