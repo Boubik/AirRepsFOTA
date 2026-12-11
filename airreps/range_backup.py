@@ -83,7 +83,7 @@ async def bind(client, timeout, refs, *, expected=None):
     return initial
 
 
-async def run(client, timeout, root, refs, limit, *, extended=False, initial=None, fast_read=False, batch_blocks=1):
+async def run(client, timeout, root, refs, limit, *, extended=False, initial=None, fast_read=False, batch_blocks=1, stop=None):
     require(batch_blocks in (1,2,4) and (fast_read or batch_blocks == 1), 'Batching requires fast reads (1, 2 or 4 blocks)')
     blocks = TARGET_BLOCKS if extended else BLOCKS
     if initial is None:
@@ -102,6 +102,9 @@ async def run(client, timeout, root, refs, limit, *, extended=False, initial=Non
     logging.info('Validated %d/%d local checkpoints; starting up to %d new blocks', len(done), len(blocks), limit)
     pending = [a for a in blocks if a not in done][:limit]
     while pending:
+        if stop is not None and stop.requested:
+            logging.info('Stop requested at verified checkpoint boundary; no further reads')
+            break
         start = pending.pop(0)
         group = [start]
         crosscheck = fast_read and created == 0

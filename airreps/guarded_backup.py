@@ -18,6 +18,7 @@ from airreps.range_backup import BLOCKS, TARGET_BLOCKS, check_block, reference, 
 from airreps.sector_backup import RelayReadinessError
 from airreps.audio_keepalive import audio_keepalive
 from airreps.devices import choose
+from airreps.shutdown import StopRequest
 
 
 @contextmanager
@@ -104,7 +105,7 @@ async def readiness(client, timeout, refs):
                 readiness_verified=True, readiness_attempts=attempt, flash_allowed=False)
 
 
-async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3, check_only=False, fast_read=True, batch_blocks=1):
+async def resume(address, timeout, root, refs, limit, reconnects, *, extended=False, connect_attempts=3, check_only=False, fast_read=True, batch_blocks=1, stop=None):
     require(batch_blocks in (1,2,4) and (fast_read or batch_blocks == 1), 'Batching requires fast reads (1, 2 or 4 blocks)')
     require(1 <= connect_attempts <= 5, 'Invalid connection attempt limit')
     blocks = TARGET_BLOCKS if extended else BLOCKS
@@ -118,26 +119,38 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
     failures = 0
     while True:
         done = progress(root, refs, extended=extended)
-        if done >= target and not check_only:
+        stopping = stop is not None and stop.requested
+        if stopping or (done >= target and not check_only):
             return dict(blocks_verified=done, new_blocks=done-baseline, bytes_per_side=done*SIZE,
                         pilot_complete=progress(root, refs)==len(BLOCKS), reconnects=failures,
                         target_sections_complete=extended and done==len(blocks),
                         elapsed_seconds=round(time.monotonic()-started, 2), fast_read=fast_read, batch_blocks=batch_blocks,
-                        full_backup_verified=False, flash_allowed=False)
+                        paused=stopping and (check_only or done < target),
+                        stop_requested=stopping, full_backup_verified=False, flash_allowed=False)
         try:
             async def verify_session(client, reply_timeout):
+                if stop is not None and stop.requested:
+                    return None
                 ready = await readiness(client, reply_timeout, refs)
+                if stop is not None and stop.requested:
+                    return None
                 if check_only:
                     return ready
                 initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
-                return await run(client, reply_timeout, root, refs, target-done, extended=extended, initial=initial, fast_read=fast_read, batch_blocks=batch_blocks)
-            result = await probe(address, timeout, connect_attempts, verifier=verify_session)
+                return await run(client, reply_timeout, root, refs, target-done, extended=extended, initial=initial, fast_read=fast_read, batch_blocks=batch_blocks, stop=stop)
+            options = {'stop': stop} if stop is not None else {}
+            result = await probe(address, timeout, connect_attempts, verifier=verify_session, **options)
+            if stop is not None and stop.requested:
+                continue
             if check_only:
                 return dict(result, blocks_verified=done, new_blocks=0, reconnects=failures,
                             full_backup_verified=False)
             require(progress(root, refs, extended=extended) > done, 'Backup made no progress')
         except Exception as exc:
             done = progress(root, refs, extended=extended)
+            if stop is not None and stop.requested and recoverable(exc):
+                logging.warning('Transport failed during requested stop; unfinished group discarded: %s', exc)
+                continue
             if not recoverable(exc) or failures >= reconnects:
                 logging.error('Stopped with %d/%d verified blocks: %s: %s',done,len(blocks),type(exc).__name__,exc)
                 raise
@@ -146,7 +159,10 @@ async def resume(address, timeout, root, refs, limit, reconnects, *, extended=Fa
             logging.warning('%s; %d/%d saved. Fresh session %d/%d in %ds. If asleep, close the case briefly and reopen during the next scan.',
                             'Partner relay rejected (0xff)' if isinstance(exc, RelayReadinessError) else f'Transport interrupted ({type(exc).__name__}: {exc})',
                             done,len(blocks),failures,reconnects,delay)
-            await asyncio.sleep(delay)
+            if stop is None:
+                await asyncio.sleep(delay)
+            else:
+                await stop.wait(delay)
 
 
 def main():
@@ -175,9 +191,16 @@ def main():
         require(not (a.audio_keepalive and a.check_only), 'Audio keepalive is for backup, not check-only')
         with guard(a.out), audio_keepalive(a.audio_keepalive):
             logging.info('Battery/lid/charging telemetry unavailable: check manually. For tested S505, try both buds in open, unplugged case; keep Mac awake. Read-only.')
-            address=asyncio.run(choose(a.address))
-            result=asyncio.run(resume(address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only,fast_read=a.fast_read and not a.check_only,batch_blocks=batch_blocks))
+            async def start():
+                address = await choose(a.address)
+                stop = StopRequest()
+                with stop.signals():
+                    return await resume(address,a.timeout,a.out,refs,a.limit_blocks,a.reconnects,extended=a.target_sections,connect_attempts=a.connect_attempts,check_only=a.check_only,fast_read=a.fast_read and not a.check_only,batch_blocks=batch_blocks,stop=stop)
+            result = asyncio.run(start())
         print(json.dumps(result,indent=2))
+        if result.get('paused'):
+            logging.info('Paused cleanly; verified checkpoints retained. Resume with the same command.')
+            return 130
     except KeyboardInterrupt:
         print('Cancelled; verified checkpoints retained.',file=sys.stderr); return 130
     except Exception as exc:

@@ -96,14 +96,18 @@ async def verify(client, timeout):
                 partner_flash_read_verified=False, full_backup_verified=False)
 
 
-async def probe(address, timeout, attempts, *, verifier=verify):
+async def probe(address, timeout, attempts, *, verifier=verify, stop=None):
     from bleak import BleakClient, BleakScanner
     for attempt in range(attempts):
+        if stop is not None and stop.requested:
+            return None
         entered = False
         try:
             logging.info('BLE scan %d/%d (up to 10s): open case now if earbuds are asleep', attempt+1, attempts)
             # Stop scanning as soon as the explicitly selected UUID/address is seen.
             device = await BleakScanner.find_device_by_address(address, timeout=10)
+            if stop is not None and stop.requested:
+                return None
             if device is None:
                 raise ConnectionError('Target not found; keep audio connected')
             kwargs = {'services': [SERVICE]} if attempt % 2 == 0 else {}
@@ -112,12 +116,20 @@ async def probe(address, timeout, attempts, *, verifier=verify):
             async with BleakClient(device, timeout=connect_timeout, **kwargs) as client:
                 entered = True
                 logging.info('BLE connected; checking device identity')
-                return await verifier(client, timeout)
+                if stop is not None and stop.requested:
+                    result = None
+                else:
+                    result = await verifier(client, timeout)
+            logging.info('BLE session disconnected')
+            return result
         except Exception as exc:
             if entered or attempt + 1 == attempts:
                 raise
             logging.warning('Connection attempt failed: %s', type(exc).__name__)
-            await asyncio.sleep(2)
+            if stop is None:
+                await asyncio.sleep(2)
+            else:
+                await stop.wait(2)
 
 
 def main():

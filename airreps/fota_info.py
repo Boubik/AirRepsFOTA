@@ -156,8 +156,10 @@ def main():
         require(a.out.is_dir(), 'Use existing backup directory')
         refs = reference(a.reference)
         with guard(a.out):
-            address = asyncio.run(choose(a.address))
-            asyncio.run(collect_with_reconnect(address, a.timeout, refs, report, a.reconnects))
+            async def start():
+                address = await choose(a.address)
+                return await collect_with_reconnect(address, a.timeout, refs, report, a.reconnects)
+            asyncio.run(start())
     except KeyboardInterrupt:
         report['error'] = 'Cancelled'; status = 130
     except Exception as exc:

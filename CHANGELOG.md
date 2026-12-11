@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.26.0
+
+- First Ctrl+C in guarded backup requests a cooperative stop at the next fully verified checkpoint-group boundary; the second uses ordinary interrupt cancellation. No incomplete group is published.
+- Do not start another connection or reconnect after a stop request. Interruptible retry waits and explicit normal BLE disconnect logging.
+- Run interactive selection and communication in the same asyncio loop for backup and fota-info.
+- Preserve all double reads, identity checks and existing checkpoint format. No new firmware commands. Hardware shutdown behavior still needs verification.
+
 ## 0.25.0
 
 - Confirm direct battery and available-destinations queries on tested S505 BLE hardware.
