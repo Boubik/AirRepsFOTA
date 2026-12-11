@@ -87,3 +87,18 @@ class HashTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError,'samples differ'):
                 await sample(None,1,{},initial,sides,'backups')
         self.assertEqual(h.await_count,3)
+
+    async def test_timeout_distinguishes_ack_from_protocol_reply(self):
+        c=FakeClient({})
+        with self.assertRaisesRegex(TimeoutError,r'RACE reply timed out; chunks=0, frames=0, connected=True'):
+            await read_hash(c,.01,RECORDS,CALIBRATION)
+        self.assertEqual(c.writes,[request(RECORDS,CALIBRATION)])
+        self.assertTrue(c.stopped)
+
+    async def test_workspace_status_timeout_has_context(self):
+        from airreps.workspace_status import read_status, request as status_request
+        c=FakeClient({})
+        with self.assertRaisesRegex(TimeoutError,r'Workspace status Agent: RACE reply timed out; chunks=0, frames=0, connected=True'):
+            await read_status(c,.01,RECORDS)
+        self.assertEqual(c.writes,[status_request(RECORDS)])
+        self.assertTrue(c.stopped)
