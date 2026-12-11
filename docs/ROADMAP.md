@@ -54,3 +54,11 @@ The goal is a bounded, evidence-driven completion path rather than more standalo
 - [ ] Establish modern S505 program/integrity response semantics, filesystem requirements, activation/post-reset checks and an independent recovery mechanism before implementing a live update route.
 
 Do not add further research commands solely to increase coverage counts. Prioritize actual evidence and the existing integrated report. No mutating command is enabled.
+
+
+## Stateful test transport (0.65.0)
+
+- [x] Implement in-memory virtual pair with independent memory/state, host reply validation and readback, optional synthetic commit, and fail-closed transaction behavior.
+- [x] Integrate the virtual fault matrix into ex1562-lab self-test and nominal file-backed qualification.
+- [ ] Add durable transaction evidence and simulate post-event recovery/reconciliation without inventing a reset response or hardware restore path.
+- [ ] Verify exact private APK/package/archive inputs and actual read-only hardware diagnostics; independent recovery and real update compatibility remain open. No live mutation route is enabled.
