@@ -1,3 +1,5 @@
+import hashlib
+import json
 import itertools
 import unittest
 from unittest.mock import patch
@@ -47,6 +49,7 @@ class BullSuperStateTests(unittest.TestCase):
 
     def test_matrix_always_offline(self):
         count=0
+        oracle=hashlib.sha256()
         for manager,a,b,flags,acting in itertools.product(
                 ('base','ex'),(0,RESTORE,TRANSFER,RESET,FFFF),(0,RESTORE,TRANSFER,RESET,FFFF),
                 itertools.product((False,True),repeat=5),ACTIONS):
@@ -58,8 +61,12 @@ class BullSuperStateTests(unittest.TestCase):
                 self.assertNotIn('call:startTwsCommit',r['abstract_effects'])
                 self.assertNotIn('call:startTwsReset',r['abstract_effects'])
                 self.assertNotIn('notify:FotaComplete',r['abstract_effects'])
+            oracle.update((json.dumps([manager,a,b,list(flags),acting,r['abstract_effects']],
+                                      separators=(',',':'))+'\n').encode())
             count+=1
         self.assertEqual(count,9600)
+        # Independent restricted branch interpreter over the supplied APK, 2026-12-11.
+        self.assertEqual(oracle.hexdigest(),'c579b527ad30bb5a08bb26eac36e17db5d7785969075ec58ac41c56a41d8a9d5')
 
     def test_raw_little_endian(self):
         self.assertEqual(state_value('1103'),TRANSFER)
