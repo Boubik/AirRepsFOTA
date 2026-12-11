@@ -87,3 +87,37 @@ class MapBatchTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ValueError,'checksum mismatch'):
                     await scan_workspace(None,1,REFS,initial,sides,cal,progress_root=root)
                 h.assert_not_awaited()
+
+    async def test_fourteen_window_batches_and_short_tail(self):
+        initial,sides,cal=inputs()
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/'map'
+            with patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)) as binding, \
+                 patch('airreps.workspace_hash.read_hash',new=AsyncMock(return_value=BLANK)) as h:
+                for bad in (0,15,True):
+                    with self.assertRaisesRegex(ValueError,'Invalid workspace batch limit'):
+                        await scan_workspace(None,1,REFS,initial,sides,cal,progress_root=root,batch_limit=bad)
+                h.assert_not_awaited()
+                for count,expected in ((14,16),(14,30),(14,44),(12,56)):
+                    h.reset_mock()
+                    binding.reset_mock()
+                    r=await scan_workspace(None,1,REFS,initial,sides,cal,progress_root=root,batch_limit=14)
+                    self.assertEqual(r['observed_windows'],expected)
+                    self.assertEqual(h.await_count,2*count)
+                    self.assertEqual(binding.await_count,3*count)
+                self.assertTrue(r['digest_coverage_complete'])
+                self.assertTrue(r['all_windows_match_erased_digest'])
+                self.assertFalse(r['flash_allowed'])
+                h.reset_mock()
+                r=await scan_workspace(None,1,REFS,initial,sides,cal,progress_root=root,batch_limit=14)
+                h.assert_not_awaited()
+                self.assertEqual(r['observed_windows'],56)
+
+    async def test_default_ten_windows(self):
+        initial,sides,cal=inputs()
+        with TemporaryDirectory() as tmp:
+            with patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)), \
+                 patch('airreps.workspace_hash.read_hash',new=AsyncMock(return_value=BLANK)) as h:
+                result=await scan_workspace(None,1,REFS,initial,sides,cal,progress_root=Path(tmp)/'map')
+                self.assertEqual(result['observed_windows'],12)
+                self.assertEqual(h.await_count,20)
