@@ -63,6 +63,22 @@ def decode(raw,stage,*,partner=False):
     return PROFILE_1562[stage][1]
 
 
+def fixture_evidence(stage,*,partner=False):
+    """Generate and validate a fixture without returning a sendable frame."""
+    raw=encode(stage,partner=partner)
+    require(decode(raw,stage,partner=partner)==PROFILE_1562[stage][1],
+            'Control fixture decode mismatch')
+    try:
+        validate(raw)
+    except ValueError:
+        pass
+    else:
+        raise ValueError('Mutating control fixture accepted by read-only policy')
+    return dict(request_sha256=hashlib.sha256(raw).hexdigest(),request_bytes=len(raw),
+                hypothetical_one_record_profile=True,outbound_policy_rejects=True,
+                transmitted=False,live_response_verified=False)
+
+
 def crosscheck():
     rows=[]
     for stage,(cid,payload,kind) in PROFILE_1562.items():
