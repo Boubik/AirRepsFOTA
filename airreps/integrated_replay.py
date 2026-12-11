@@ -126,7 +126,7 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
         if journal is not None and tx.failed is not None:
             journal.abort()
     report=tx.report()
-    return dict(report,agent=agent,transfer_replays=transfers,
+    return dict(report,agent=agent,package_sha256=dict(hashes),transfer_replays=transfers,
                 synthetic_workspace_comparisons=comparisons,synthetic_erase_replays=erase_replays,
                 simulated_readback_sides=sorted(evidence),failure_stage=failure_stage,
                 data_plane_error=error,control_plane_error=control_error,control_replays=controls,
