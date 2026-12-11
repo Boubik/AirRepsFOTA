@@ -1,0 +1,83 @@
+# Pending S505 hardware regression checklist
+
+Run only when the physical pair is available. All commands below are read-only
+with respect to the earbuds. Do not attempt an update, restore, unlock, erase
+or commit. Keep the existing identity reference, 501-block backup and original
+section archive unchanged. Stop concurrent BLE tools and use the same backup
+directory for guarded commands. Keep diagnostic outputs and identity digests
+private; do not commit them to Git.
+
+## 1. Local sanity check (no earbuds)
+
+```sh
+python -m airreps --version
+python -m unittest discover -s tests -v
+python -m airreps link-check --help
+python -m airreps combined-preflight --help
+```
+
+Private fixture tests may skip if the original packages are not present.
+The outbound policy tests must pass. No firmware update CLI is provided.
+
+## 2. Baseline read-only connection
+
+Use the existing paired device address and reference/output directories. Keep
+the case configuration and audio pairing consistent with earlier successful
+runs. Open the case during scan if needed. Run sequentially, not in parallel.
+Create a private diagnostic directory (choose a new name):
+
+```sh
+umask 077
+mkdir diagnostics-043
+python -m airreps backup --check-only --address YOUR_DEVICE_ID
+python -m airreps probe --address YOUR_DEVICE_ID > diagnostics-043/probe.json
+python -m airreps fota-info --address YOUR_DEVICE_ID > diagnostics-043/info.json
+python -m airreps link-check --address YOUR_DEVICE_ID --cycles 3 > diagnostics-043/link.json
+```
+
+Use explicit `--reference` and `--out` for a nondefault backup location.
+Check the exit status after every command; stop the sequence after an
+unexpected error. Check that both sides still report 31.6.505.23, the
+reference binding passes, the new outbound policy accepts legacy reads,
+and the single-session observation completes all requested cycles. Agent and
+Partner may swap between sessions; never assume they map to left/right.
+The role-0 percentages do not establish physical battery mapping.
+
+## 3. Experimental workspace diagnostics (separate runs)
+
+Only after baseline success:
+
+```sh
+python -m airreps fota-info --address YOUR_DEVICE_ID --workspace > diagnostics-043/workspace.json
+python -m airreps fota-info --address YOUR_DEVICE_ID --workspace-hash > diagnostics-043/hash.json
+```
+
+A failure is valuable evidence; stop and retain the phase/error. Do not
+retry an unknown response by constructing arbitrary requests. The status
+bitmap and hash commands are experimental; no erase or program is requested.
+Do not infer workspace readiness from the bitmap or a single hash.
+
+## 4. Offline combined preflight
+
+Use the existing verified original-sections ZIP and the unchanged, original
+catalog firmware filenames (replace the placeholders):
+
+```sh
+python -m airreps combined-preflight diagnostics-043/probe.json diagnostics-043/info.json ORIGINAL_ARCHIVE.zip LEFT_153.bin RIGHT_153.bin > diagnostics-043/preflight-153.json
+```
+
+The archive covers .153 target sections only. The .190 pair may be assessed
+separately to report uncovered target ranges; do not treat a successful
+package hash check as backup coverage or permission to flash. Even a clean
+offline report must return flash_allowed=false. Do not repeat backup reads
+solely because of this checklist.
+
+## Record for later review
+
+Record the AirRepsFOTA version, Python/OS version, whether the case was open
+or charging, and the exact command that first failed if any. Keep output
+JSON and stderr locally. Before sharing logs, remove device addresses,
+identity hashes and private metadata unless specifically necessary. Preserve
+the originals locally for offline preflight. A successful run establishes
+observations only; no update, recovery, physical power readiness or future
+link stability is verified.
