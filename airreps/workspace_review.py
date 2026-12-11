@@ -63,6 +63,8 @@ def validate_map(report,root,refs):
               'window_length','covered_bytes_per_side','digest_coverage_complete',
               'all_windows_match_erased_digest','all_windows_repeat_match','observation_sessions'):
         require(recorded.get(k)==rebuilt[k],'Map report differs from checkpoint: '+k)
+    require(recorded.get('current_session') in {r['session'] for s in SIDES for r in rebuilt['sides'][s]['windows']},
+            'Final session not represented in completed map')
     require(rebuilt['digest_coverage_complete'] and rebuilt['covered_bytes_per_side']==LENGTH,
             'Incomplete workspace coverage')
     # Fresh calibration anchors in the last session must agree with saved anchors.
@@ -102,7 +104,7 @@ def compare_windows(package,rows):
         details.append(dict(address=hex(address),length=WIDE_SAMPLE,observed_sha256=observed,
                             expected_candidate_ff_tail_sha256=wanted,
                             matches_candidate_ff_tail=match,matches_erased=erased,
-                            package_bytes_covered=max(0,min(WIDE_SAMPLE,len(target)-off))))
+                            padded_package_bytes_covered=max(0,min(WIDE_SAMPLE,len(target)-off))))
     sectors=dict(historical_matches_target=0,historical_erased_needs_program=0,
                  unknown_or_conflicting=0)
     estimated_pages=0
