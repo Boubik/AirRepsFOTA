@@ -213,3 +213,8 @@ The offline fota-plan now includes offline_transaction_events per role assignmen
 ### Calibrated hash query (0.34.0)
 
 Optional read-only test: `python -m airreps fota-info --workspace-hash --reconnects 0`. Requires the existing verified 0x15000 checkpoint in --out. The experimental SHA256 query must agree with both the checkpoint and a live reread on each route before sampling the corresponding first workspace sector twice. The command may fail if legacy SHA256 requests are unsupported or calibration outside workspace is rejected. It sends no erase, programming or activation commands. Normal fota-info behavior is unchanged. Compare reported workspace_sha256 with candidate_first_sector_sha256 in fota-plan or erased_sector_sha256. One sector is not the complete workspace. Do not infer readiness or resume permission.
+
+
+### Integrated replay (0.35.0)
+
+The offline fota-plan output includes integrated_replay for each role assignment and integrated_fault_matrix. The model obtains integrity evidence from page replay, rejects mismatched package digest or incomplete confirmation, and stops before simulated commit on failure. The small-payload fault matrix is synthetic. Other transaction confirmations remain synthetic and successful model execution never authorizes device changes. Existing read-only commands are unchanged.

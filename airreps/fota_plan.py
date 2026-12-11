@@ -13,6 +13,7 @@ from airreps.fota_codec import roundtrip
 from airreps.fota_replay import replay
 from airreps.workspace_compare import scenarios as workspace_scenarios
 from airreps.transaction_guard import exercise
+from airreps.integrated_replay import run as integrated_run, validate_faults
 
 APK_SHA256 = '33c30b01384b1c7c9e0de8022dd1de6af58a2da453eb9704058c0b7b6455209b'
 SIDES=('left','right')
@@ -125,6 +126,7 @@ def build(archive,left,right):
                 'Offline failure model invalid')
         scenarios.append(dict(agent=agent,stages=steps,success=ok,
                               offline_transaction_events=exercise(steps,checked['package_sha256']),
+                              integrated_replay=integrated_run(packages,checked['package_sha256'],agent),
                               failure_boundaries_checked=len(failures),
                               ambiguous_commit_boundaries=sum(r['ambiguous_commit'] for r in failures)))
     return dict(mode='offline_model_only',source_apk_sha256=APK_SHA256,
@@ -132,6 +134,7 @@ def build(archive,left,right):
                 installed='31.6.505.23',target=checked['target'],archive_integrity_verified=True,
                 catalog_hashes_match=True,workspace_candidate=dict(start=hex(START),length=LENGTH),
                 physical_packages=details,scenarios=scenarios,
+                integrated_fault_matrix=validate_faults(),
                 target_coverage_complete=True,actual_workspace_contents_verified=False,
                 upgrade_path_verified=False,transaction_verified=False,recovery_verified=False,
                 flash_allowed=False,

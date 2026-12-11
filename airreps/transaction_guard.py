@@ -52,9 +52,10 @@ class Transaction:
         self.committed=[]
         self.failed=None
         self.uncertain=False
+        self.mutation_confirmed=False
 
     def _abort(self, reason):
-        if self.failed is None:
+        if self.failed is None and self.index<len(self.steps):
             self.uncertain=bool(self.committed) or (
                 self.pending is not None and self.pending.stage in MUTATING_STAGES)
             self.failed=reason
@@ -113,6 +114,8 @@ class Transaction:
             self.stopped.add(p.side)
         elif p.stage=='commit':
             self.committed.append(p.side)
+        if p.stage in MUTATING_STAGES:
+            self.mutation_confirmed=True
         self.index+=1
         self.pending=None
         return True
@@ -123,6 +126,7 @@ class Transaction:
                     and len(self.committed)==2 and self.pending is None,
                     simulated_commits=list(self.committed),
                     ambiguous_mutation=self.uncertain, automatic_retries=0,
+                    requires_reconciliation=self.failed is not None and (self.mutation_confirmed or self.uncertain),
                     live_transaction_verified=False,resume_verified=False,flash_allowed=False)
 
 

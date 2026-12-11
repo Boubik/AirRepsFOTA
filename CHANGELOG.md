@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.35.0
+
+- Connect offline transaction confirmation to actual package page replay and readback-derived evidence for both role assignments.
+- Fail closed on incomplete transfer, swapped package, wrong digest or route; exercise 68 small-payload fault scenarios across both sides and roles.
+- Distinguish ambiguous in-flight mutation from confirmed earlier mutation requiring reconciliation after cancellation; ignore late cancellation of completed model.
+- Recheck legacy DEX framing call path. Seven new regression tests. No live write or activation.
+
 ## 0.34.0
 
 - Add opt-in read-only calibrated workspace SHA256 sampling. Compare one backed-up sector with an independent live storage read and device-reported hash, then sample the first FOTA workspace sector twice per physical side.
