@@ -14,12 +14,12 @@ class MacTransport:
     def __init__(self,address,channel,timeout):
         try:
             import IOBluetooth
-            import objc
-            from Foundation import NSObject,NSRunLoop,NSDate
+            from Foundation import NSObject,NSRunLoop,NSDate,NSData
         except ImportError as exc:
             raise RuntimeError('Install optional pyobjc-framework-IOBluetooth') from exc
         self.loop=NSRunLoop.currentRunLoop()
         self.date=NSDate
+        self.data=NSData
         self.channel=None
         self.delegate=None
         queue=deque()
@@ -59,7 +59,8 @@ class MacTransport:
         require(self.channel is not None and self.channel.isOpen() and not self.state['closed'],
                 'RFCOMM channel not open')
         require(not self.queue and self.state['error'] is None,'Unsolicited or failed Classic callback')
-        status=self.channel.writeSync_length_(raw,len(raw))
+        data=self.data.dataWithBytes_length_(raw,len(raw))
+        status=self.channel.writeSync_length_(data,len(raw))
         require(status==0,'Classic write failed')
 
     def receive(self,timeout):
