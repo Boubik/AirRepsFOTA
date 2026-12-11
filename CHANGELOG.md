@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.40.0
+
+- Add an optional private append-only synthetic stage journal with exclusive creation, per-record SHA-256 chaining and fsync. Record stage start before replay and confirmation only after acceptance; offline inspection reconstructs confirmed history and ambiguous interruption, never resumes.
+- Add fota-plan --journal-dir and journal-inspect. Seven regression tests cover 120 interruption boundaries, corruption, reordered records, no overwrite and valid suffix loss. No authenticity or full suffix-loss detection, live recovery or flash writes.
+
 ## 0.39.0
 
 - Add offline post-interruption evidence classification using two consistent synthetic pair observations, physical identity binding and changed Agent/Partner roles. Preserve confirmed commit prefix and distinguish mixed, unexpected, unknown and original/candidate version labels.
