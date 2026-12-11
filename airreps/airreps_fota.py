@@ -253,10 +253,10 @@ async def session(client, names, reply_timeout):
     receive_fault=None
     def notify(_,data):
         nonlocal receive_fault
-        if receive_fault is not None:
-            return
+        if receive_fault is not None or not data:
+            return  # empty chunks contain no protocol evidence
         try:
-            require(0<len(data)<=65539,'Invalid diagnostic notification size')
+            require(len(data)<=65539,'Invalid diagnostic notification size')
             log.debug('RX notification %d B: %s',len(data),bytes(data).hex())
             for frame in assembler.feed(data):
                 queue.put_nowait(frame)
