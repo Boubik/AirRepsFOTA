@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.25.0
+
+- Confirm direct battery and available-destinations queries on tested S505 BLE hardware.
+- Extend fota-info with two role-0 samples through each direct/Partner route using an exact same-model SPP trace. Require outer/inner acknowledgements, stable identities and valid percentages.
+- Reject direct unsolicited battery notifications as Partner evidence. Keep physical mapping and all flash-approval flags false pending further verification.
+- Add five focused relay regression tests and extend full simulated information replay. No changes to backup or update support.
+
 ## 0.24.0
 
 - Reuse backup readiness and bounded fresh-session retries in fota-info. Reset partial data at each new session; preserve prior retry error descriptions. Unknown validation failures remain fatal.

@@ -147,3 +147,8 @@ python -m airreps firmware-check /path/to/original_left_FotaPackage.bin /path/to
 ```
 
 Use the original filenames. This requires an exact match with pinned community catalog entries for .153 or .190 and validates internal package integrity. After backup stops, append --audit-backup for .153 to audit target coverage using the existing default checkpoint paths (or provide --reference and --out). Do not audit concurrently with backup or modify input files during verification. The .190 layout is not fully covered by the current backup plan. No report authorizes writes or guarantees recovery.
+
+
+### Both battery routes (0.25.0)
+
+Run the same `python -m airreps fota-info` command after stopping backup. The direct battery query and available-destination query passed on the tested S505 BLE pair. The new collector reads role 0 twice on both the Agent and relayed Partner routes and rechecks identities between samples. The fields role_0_percent_samples and partner_role_0_percent_samples refer to the two routes; agent_side and partner_side record the observed physical side identifiers. route_binding_verified requires the final successful reference check. Physical sensor mapping and charging state remain unverified; left_percent/right_percent remain null. A failed Partner query leaves a partial report or starts a bounded fresh session for classified transport errors. Do not interpret a full report as permission to update.

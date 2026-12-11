@@ -13,7 +13,7 @@ from airreps.guarded_backup import guard, readiness, recoverable
 from airreps.range_backup import bind, reference
 from airreps.telemetry import read_battery
 
-# Same-model SPP application trace, 2025-07-04. BLE support is unverified.
+# Same-model SPP application trace, 2025-07-04. Exact destination response verified on S505 BLE.
 DEST_REQUEST = bytes.fromhex('055a0200000d')
 OBSERVED_PARTNER_FOUND = bytes.fromhex('055b0800000d000005070305')
 
@@ -95,14 +95,22 @@ async def collect(client, timeout, refs, report, *, initial=None):
     report['available_destinations'] = await read_destinations(client, timeout)
     logging.info('Reading FOTA identity, version, partition and state information')
     report['sides'] = summarize_queries(await session(client, TWS_SEQUENCE, timeout), initial)
-    logging.info('Reading battery role 0 twice (physical mapping unknown)')
-    levels = []
-    report['battery'] = dict(role_0_percent_samples=levels, physical_mapping_verified=False,
+    logging.info('Reading battery role 0 on Agent and Partner twice (sensor mapping unverified)')
+    levels, remote = [], []
+    report['battery'] = dict(role_0_percent_samples=levels, partner_role_0_percent_samples=remote,
+                             agent_side=initial[0][0], partner_side=initial[0][1],
+                             route_binding_verified=False, physical_mapping_verified=False,
                              left_percent=None, right_percent=None, case_percent=None, charging=None)
     for _ in range(2):
         levels.append(await read_battery(client, timeout))
+        require(await bind(client, timeout, refs, expected=initial) == initial,
+                'Roles changed between battery samples')
+        remote.append(await read_battery(client, timeout, partner=True))
+        require(await bind(client, timeout, refs, expected=initial) == initial,
+                'Roles changed between battery samples')
     require(await bind(client, timeout, refs, expected=initial) == initial,
             'Identity changed during FOTA information collection')
+    report['battery']['route_binding_verified'] = True
     report.update(information_complete=True, reference_binding_verified=True)
     return report
 
@@ -156,6 +164,8 @@ def main():
         report['error'] = f'{type(exc).__name__}: {exc}'; status = 1
     if status:
         report.update(information_complete=False, reference_binding_verified=False)
+        if 'battery' in report:
+            report['battery']['route_binding_verified'] = False
     print(json.dumps(report, indent=2))
     return status
 

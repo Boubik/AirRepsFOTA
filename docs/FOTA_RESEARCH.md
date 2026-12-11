@@ -72,3 +72,12 @@ The original four local .153/.190 candidate files were hashed and matched the [A
 The first live fota-info attempt failed before new queries, at the same known Partner relay 0xff rejection seen during backup. Readiness and retry handling have been reused; no change to the active backup algorithm. Latest observed checkpoint count: 342/501. The additional destination and battery queries remain unverified on BLE.
 
 Public sources still do not demonstrate a complete successful S505 TWS FOTA transaction or recovery. The same-model SPP trace mentions a TWS connection-status event, but a complete exact request/reply definition was not obtained in this search. Do not implement a guessed command.
+
+
+## Direct and relayed battery query (0.25.0)
+
+Hardware result from v0.24.0: both reference identities matched, the destination payload was 000005070305 (exact same-model trace match), both candidate partition layouts matched, both state values were ffff, and direct role-0 battery samples were 100/100. No reconnect was required. This confirms direct battery and destination queries over BLE on the tested pair, not physical sensor mapping or update readiness.
+
+The [same-model July 2025 SPP log](https://www.scribd.com/document/934445546/AirPods-pro-20250704-120528) additionally shows a direct battery sample of 63 and a relayed sample of 74. The relay request is 055a0b00010d0507055a0300d60c00, with outer ACK 055b0300010d00, wrapped inner ACK 055d0b00010d0507055b0300d60c00 and wrapped level 055d0d00010d0507055d0500d60c00004a. The collector now samples each route twice and checks both identities between samples. Unsolicited direct notifications cannot count as Partner replies. Physical battery sensor mapping, charging and case telemetry remain unverified. New relay query needs hardware confirmation.
+
+The public log ends its information stage but reports null left/right firmware paths when the SDK attempts to proceed. Although the SDK logs an internal flash-operation permission flag, this is not a successful transfer or activation trace, and ffff still has no verified readiness meaning. No live FOTA mutation is implemented.

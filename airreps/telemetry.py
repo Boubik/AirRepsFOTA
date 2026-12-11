@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental battery query; only role 0, no update or configuration commands."""
+"""Experimental battery query; role 0 on direct and relayed targets; no update or configuration commands."""
 import argparse
 import asyncio
 import json
@@ -11,6 +11,22 @@ from airreps.sector_backup import identities
 
 REQUEST = bytes.fromhex('055a0300d60c00')
 ACK = bytes.fromhex('055b0300d60c00')
+# Exact request and layered ACK sequence observed in same-model SPP trace.
+PARTNER_REQUEST = bytes.fromhex('055a0b00010d0507055a0300d60c00')
+RELAY_ACK = bytes.fromhex('055b0300010d00')
+RELAY_PREFIX = bytes.fromhex('010d0507')
+
+
+def unwrap_battery_relay(frame):
+    require(len(frame) >= 14 and frame[:2] == b'\x05\x5d' and
+            frame[4:8] == RELAY_PREFIX and
+            len(frame) == 4 + int.from_bytes(frame[2:4], 'little'),
+            'Invalid battery relay envelope')
+    inner = frame[8:]
+    require(inner[0] == 5 and inner[4:6] == b'\xd6\x0c' and
+            len(inner) == 4 + int.from_bytes(inner[2:4], 'little'),
+            'Invalid inner battery frame')
+    return inner
 
 
 def decode_battery(frame):
@@ -20,7 +36,7 @@ def decode_battery(frame):
     return level
 
 
-async def read_battery(client, timeout):
+async def read_battery(client, timeout, *, partner=False):
     service = client.services.get_service(SERVICE)
     require(service is not None, 'Missing RACE service')
     rx, tx = service.get_characteristic(RX), service.get_characteristic(TX)
@@ -34,20 +50,35 @@ async def read_battery(client, timeout):
             queue.put_nowait(exc)
     async def receive():
         ack = False
+        relay_ack = False
         while True:
             frame = await queue.get()
             if isinstance(frame, Exception): raise frame
-            if frame[4:6] != b'\xd6\x0c': continue
+            if partner:
+                # Direct battery notifications can be unsolicited; never use
+                # them as evidence of a Partner response.
+                if frame[4:6] != b'\x01\x0d':
+                    continue
+                if frame[1] == 0x5b:
+                    require(frame == RELAY_ACK and not relay_ack, 'Battery relay ACK rejected or duplicated')
+                    relay_ack = True
+                    continue
+                require(relay_ack, 'Missing battery relay ACK')
+                frame = unwrap_battery_relay(frame)
+            elif frame[4:6] != b'\xd6\x0c':
+                continue
             if frame[1] == 0x5b:
                 require(frame == ACK and not ack, 'Battery ACK rejected or duplicated')
                 ack = True
             elif ack:
                 return decode_battery(frame)
-            # Unsolicited battery notifications before ACK are not measurements.
+            elif partner:
+                raise ValueError('Missing inner battery ACK')
+            # Unsolicited direct battery notifications before ACK are not measurements.
     await asyncio.wait_for(client.start_notify(rx, notify), timeout)
     try:
         if not client.is_connected: raise ConnectionError('Disconnected before battery query')
-        await asyncio.wait_for(client.write_gatt_char(tx, REQUEST, response=True), timeout)
+        await asyncio.wait_for(client.write_gatt_char(tx, PARTNER_REQUEST if partner else REQUEST, response=True), timeout)
         return await asyncio.wait_for(receive(), timeout)
     finally:
         if client.is_connected:

@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from airreps.fota_info import (DEST_REQUEST, OBSERVED_PARTNER_FOUND, decode_destinations,
                                read_destinations, collect, new_report, summarize_queries)
-from airreps.telemetry import REQUEST, ACK
+from airreps.telemetry import REQUEST, ACK, PARTNER_REQUEST, RELAY_ACK
 from airreps.airreps_fota import QUERIES, TWS_SEQUENCE, decode_query
 from tests.test_sector_backup import fake, frame
 from tests.test_v03 import FakeClient
@@ -34,9 +34,16 @@ class FotaInfoTests(unittest.IsolatedAsyncioTestCase):
                 for i,side in enumerate(('right','left'))}
         c.replies[DEST_REQUEST] = OBSERVED_PARTNER_FOUND
         c.replies[REQUEST] = ACK + bytes.fromhex('055d0500d60c00003f')
+        c.replies[PARTNER_REQUEST] = RELAY_ACK + bytes.fromhex('055d0b00010d0507055b0300d60c00055d0d00010d0507055d0500d60c00004a')
         r = await collect(c,.5,refs,new_report())
         self.assertTrue(r['information_complete']); self.assertTrue(r['reference_binding_verified'])
         self.assertEqual(r['battery']['role_0_percent_samples'],[63,63])
+        self.assertEqual(r['battery']['partner_role_0_percent_samples'],[74,74])
+        self.assertEqual(r['battery']['agent_side'],'right')
+        self.assertEqual(r['battery']['partner_side'],'left')
+        self.assertTrue(r['battery']['route_binding_verified'])
+        self.assertFalse(r['battery']['physical_mapping_verified'])
+        self.assertEqual(c.writes.count(PARTNER_REQUEST),2)
         self.assertEqual(r['sides']['left']['state_interpretation'],'UNKNOWN (same-model trace)')
         self.assertFalse(r['flash_allowed']); self.assertFalse(r['power_readiness_verified'])
         self.assertNotIn('metadata_hex',str(r))
