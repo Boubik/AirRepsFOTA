@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.37.0
+
+- Integrate offline workspace comparison and modeled erasure with page replay and transaction confirmation. Preserve exactly matching sectors; require full padded-image readback even with zero page transfers. Unknown synthetic snapshots terminate before that side is programmed.
+- Add mixed matching-prefix/dirty replay of both input packages to fota-plan for both Agent assignments. Seven regression tests include 32 known state combinations, unknown snapshots, dirty padding and interrupted transfers. All snapshots are synthetic; no live erase/program, resume or activation.
+
 ## 0.36.1
 
 - Exercise all 200 synthetic control fault scenarios across both Agent assignments, including 16 failures after a simulated Partner commit. Verify the exact confirmed stage prefix, reconciliation requirements and absence of retry or resume.
