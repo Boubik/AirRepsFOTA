@@ -51,10 +51,15 @@ class HashTests(unittest.IsolatedAsyncioTestCase):
         expected=hashlib.sha256(b'x'*SECTOR).hexdigest()
         m={'sha256':{s:expected for s in sides}}
         with patch('airreps.workspace_hash.check_block',return_value=m), \
-             patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)), \
+             patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)) as binding, \
              patch('airreps.workspace_hash.read_pass',new=AsyncMock(return_value=b'x'*SECTOR)), \
              patch('airreps.workspace_hash.read_hash',new=AsyncMock(side_effect=[expected,BLANK_SHA,BLANK_SHA]*2)) as h:
-            r=await sample(None,1,{},initial,sides,'backups')
+            with self.assertLogs(level='INFO') as logs:
+                r=await sample(None,1,{},initial,sides,'backups')
+        self.assertEqual(binding.await_count,10)
+        for n in range(1,7):
+            self.assertIn(f'Hash {n}/6:', '\n'.join(logs.output))
+        self.assertIn('final pair binding still required','\n'.join(logs.output) )
         self.assertTrue(r['calibration_verified'])
         self.assertFalse(r['workspace_complete'])
         self.assertFalse(r['flash_allowed'])
