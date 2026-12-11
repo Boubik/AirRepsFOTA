@@ -276,3 +276,8 @@ Existing BLE diagnostics and backup commands now pass through one outbound valid
 ### Protected APK survey (0.50.0)
 
 `python -m airreps apk-survey APP.apk` reports declared DEX table metadata, SHA-1/Adler-32 comparisons, bytes outside declared data, protection marker paths and relevant UI resource strings. This separate metadata mode does not relax the strict DEX inventory or interpret opaque data as executable code. Resource labels are not verified protocol behavior. No loader execution, extraction, unpacking or publisher authentication.
+
+
+### 1562 SDK namespace comparison (0.51.0)
+
+`python -m airreps sdk-compare LEGACY_AB1562_UT.apk CANDIDATE.apk` compares selected `com.airoha.libfota` and `com.airoha.libfota1562` definitions after normalizing that namespace only. The legacy input must be the exact pinned research APK and DEX; its known SHA-1 discrepancy is not repaired or ignored for other files, and its Adler-32 must match. The candidate must satisfy strict DEX checks. Symbolic call lists are in bytecode order, not actual runtime order or proof of behavioral equivalence. Differences in state handlers/commit orchestration are research leads; this command does not modify files or communicate with hardware.
