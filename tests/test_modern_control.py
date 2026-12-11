@@ -36,3 +36,25 @@ class ModernControlTests(unittest.TestCase):
             encode('stop')
         with self.assertRaises(ValueError):
             encode('commit',partner=1)
+
+    def test_fixture_wired_to_transfer_and_activation(self):
+        import hashlib
+        from airreps.ex1562_lab import model
+        from airreps.activation_model import phase_model
+        from airreps.modern_control import fixture_evidence
+        packages={'left':b'L'*4096,'right':b'R'*4096}
+        hashes={s:hashlib.sha256(v).hexdigest() for s,v in packages.items()}
+        for agent in packages:
+            t=model(packages,hashes,agent)
+            c=phase_model(t,phase='commit')
+            reset=phase_model(t,phase='reset',prior_commit=c)
+            self.assertTrue(reset['synthetic_phase_complete'])
+            for rows,n in ((t['modeled_prefix'],10),(c['completed_placeholders'],4),
+                           (reset['completed_placeholders'],4)):
+                fixtures=[row for row in rows if 'offline_request_fixture' in row]
+                self.assertEqual(len(fixtures),n)
+                for row in fixtures:
+                    actual=row['offline_request_fixture']
+                    self.assertEqual(actual,fixture_evidence(row['stage'],partner=row['role']=='partner'))
+                    self.assertFalse(actual['transmitted'])
+                    self.assertFalse(actual['live_response_verified'])
