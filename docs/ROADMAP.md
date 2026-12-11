@@ -60,7 +60,7 @@ Do not add further research commands solely to increase coverage counts. Priorit
 
 - [x] Implement in-memory virtual pair with independent memory/state, host reply validation and readback, optional synthetic commit, and fail-closed transaction behavior.
 - [x] Integrate the virtual fault matrix into ex1562-lab self-test and nominal file-backed qualification.
-- [ ] Add durable transaction evidence and simulate post-event recovery/reconciliation without inventing a reset response or hardware restore path.
+- [x] Add durable transaction evidence and simulate post-event recovery/reconciliation without inventing a reset response or hardware restore path.
 - [ ] Verify exact private APK/package/archive inputs and actual read-only hardware diagnostics; independent recovery and real update compatibility remain open. No live mutation route is enabled.
 
 
@@ -69,5 +69,10 @@ Do not add further research commands solely to increase coverage counts. Priorit
 - [x] Add write-ahead virtual exchange journal with durable begin/confirmation records, bounded inspection and optional external head validation.
 - [x] Model crashes before apply, after apply and after confirmation (108 cases); reject incomplete or ambiguous outcomes rather than retrying.
 - [x] Model separate installed images and abstract boot/restore (30 cases), explicitly assuming independent restoration. No actual reset response or hardware restore implementation.
-- [ ] Final offline integration and audit: run the complete existing laboratory, verify boundary/qualification behavior, audit live command restrictions, prepare the read-only hardware checklist and candidate test instructions.
+- [x] Final offline integration and audit: automated laboratory regression, boundary/qualification checks, minimal-frame outbound allowlist sweep, and consolidated read-only hardware checklist. Exact private input run remains pending.
 - [ ] Real hardware qualification: exact private input run, read-only S505 regression and independent recovery evidence. Actual updater remains unqualified; do not enable mutations on the basis of synthetic results.
+
+
+## Offline development milestone (0.67.0)
+
+The read-only tool and virtual update laboratory are the completed scope of this preview, subject to the private-input and hardware regression. Freeze feature-count-driven simulation expansion. Next: use the consolidated 0.67.0 checklist to gather actual evidence, resolve source pin mismatches if any, and establish update compatibility and independent recovery before considering live mutation. Do not interpret the virtual updater as the missing real transport or the abstract restoration primitive as a bootloader implementation. No promise of a successful live update on this specific pair.
