@@ -281,3 +281,8 @@ Existing BLE diagnostics and backup commands now pass through one outbound valid
 ### 1562 SDK namespace comparison (0.51.0)
 
 `python -m airreps sdk-compare LEGACY_AB1562_UT.apk CANDIDATE.apk` compares selected `com.airoha.libfota` and `com.airoha.libfota1562` definitions after normalizing that namespace only. The legacy input must be the exact pinned research APK and DEX; its known SHA-1 discrepancy is not repaired or ignored for other files, and its Adler-32 must match. The candidate must satisfy strict DEX checks. Symbolic call lists are in bytecode order, not actual runtime order or proof of behavioral equivalence. Differences in state handlers/commit orchestration are research leads; this command does not modify files or communicate with hardware.
+
+
+### BullSuper state-handler research (0.52.0)
+
+`python -m airreps bullsuper-state BullSuper.apk ffff ffff --manager ex` evaluates a hypothetical abstract Java field context, only after checking the exact research APK and seven method instruction digests. Input states are two raw little-endian bytes in hex (e.g. `ffff`, not a numeric enum string). Optional flags describe hypothetical manager fields; never infer them from a device state or use the output to perform an operation. `base` and `ex` represent distinct handlers. No calls are executed and no commands are transmitted. An SDK notification such as transfer completed is not proof of successful activation or recovery. This is not a live readiness check.
