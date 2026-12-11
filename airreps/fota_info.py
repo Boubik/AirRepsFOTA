@@ -183,9 +183,10 @@ def main():
     p.add_argument('--workspace-hash', action='store_true', help='Experimental calibrated SHA256 query on two fixed sectors')
     p.add_argument('--timeout', type=float, default=15)
     p.add_argument('--reconnects', type=int, choices=range(11), default=3)
+    p.add_argument('--verbose',action='store_true',help='Show detailed BLE and raw packet diagnostics')
     a = p.parse_args()
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
-    logging.getLogger('airreps').setLevel(logging.WARNING)
+    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
+    logging.getLogger('airreps').setLevel(logging.DEBUG if a.verbose else logging.INFO)
     report = new_report()
     status = 0
     try:
@@ -201,6 +202,7 @@ def main():
         report['error'] = 'Cancelled'; status = 130
     except Exception as exc:
         report['error'] = f'{type(exc).__name__}: {exc}'; status = 1
+        logging.error('FOTA information stopped at %s: %s',report.get('phase','connect'),report['error'])
     if status:
         report.update(information_complete=False, reference_binding_verified=False)
         if 'battery' in report:
