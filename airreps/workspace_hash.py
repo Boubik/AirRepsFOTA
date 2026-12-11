@@ -45,9 +45,15 @@ async def read_hash(client, timeout, records, address, *, partner=False):
     require(rx is not None and tx is not None and 'notify' in rx.properties and 'write' in tx.properties,
             'Unexpected characteristics')
     queue,assembler=asyncio.Queue(),RaceFrames()
+    chunks=frames=0
     def notify(_,data):
+        nonlocal chunks,frames
+        chunks+=1
+        logging.debug('Workspace hash RX chunk (%d B): %s',len(data),bytes(data).hex())
         try:
             for frame in assembler.feed(data):
+                frames+=1
+                logging.debug('Workspace hash RX frame: %s',frame.hex())
                 queue.put_nowait(frame)
         except ValueError as exc:
             queue.put_nowait(exc)
@@ -78,24 +84,36 @@ async def read_hash(client, timeout, records, address, *, partner=False):
                 inner_ack=True
                 continue
             return decode(frame,address)
-    await asyncio.wait_for(client.start_notify(rx,notify),timeout)
+    route='Partner' if partner else 'Agent'
+    phase='subscribe'
+    logging.info('Workspace hash %s: subscribe, query 0x0431 at %#x (timeout %.1fs)',route,address,timeout)
     try:
-        if not client.is_connected:
-            raise ConnectionError('Disconnected before hash query')
-        await asyncio.wait_for(send_readonly(client, tx, command),timeout)
-        result=await asyncio.wait_for(receive(),timeout)
-    except BaseException:
-        if client.is_connected:
-            try:
-                await asyncio.wait_for(client.stop_notify(rx),5)
-            except Exception:
-                logging.warning('Hash notification cleanup failed; original error retained')
-        raise
-    else:
-        if not client.is_connected:
-            raise ConnectionError('Disconnected during hash query')
-        await asyncio.wait_for(client.stop_notify(rx),5)
-        return result
+        await asyncio.wait_for(client.start_notify(rx,notify),timeout)
+        try:
+            if not client.is_connected:
+                raise ConnectionError('Disconnected before hash query')
+            phase='GATT write acknowledgement'
+            logging.debug('Workspace hash TX: %s',command.hex())
+            await asyncio.wait_for(send_readonly(client, tx, command),timeout)
+            phase='RACE reply'
+            logging.info('Workspace hash %s at %#x: GATT write acknowledged; waiting for RACE reply',route,address)
+            result=await asyncio.wait_for(receive(),timeout)
+        except BaseException:
+            if client.is_connected:
+                try:
+                    await asyncio.wait_for(client.stop_notify(rx),5)
+                except Exception:
+                    logging.warning('Hash notification cleanup failed; original error retained')
+            raise
+        else:
+            if not client.is_connected:
+                raise ConnectionError('Disconnected during hash query')
+            phase='notification cleanup'
+            await asyncio.wait_for(client.stop_notify(rx),5)
+    except TimeoutError as exc:
+        raise TimeoutError(f'Workspace hash {route} at {address:#x}: {phase} timed out; chunks={chunks}, frames={frames}, connected={client.is_connected}') from exc
+    logging.info('Workspace hash %s at %#x: validated reply (%d frames)',route,address,frames)
+    return result
 
 
 async def sample(client, timeout, refs, initial, sides, root):
