@@ -16,6 +16,7 @@ from airreps import bullsuper_queue as queues, bullsuper_skip as skip
 from airreps import bullsuper_states as states
 from airreps import activation_model as activation
 from airreps import modern_control as modern
+from airreps import modern_response as responses
 from airreps.firmware_check import check
 from airreps.firmware_diff import load_original
 from airreps.fota_codec import padded_package
@@ -180,13 +181,14 @@ def verify_source_only(apk):
                 activation_source_observations=activation.observations(),
                 framing_source_observations=framing_observations(),
                 modern_control_crosscheck=modern.crosscheck(),
+                modern_response_observations=responses.observations(),
                 candidate_packages_checked=False,backup_archive_checked=False,
                 live_protocol_verified=False,recovery_verified=False,flash_allowed=False)
 
 
 def merged_pins():
     result={}
-    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS,activation.PINS,FRAMING_PINS,modern.PINS):
+    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS,activation.PINS,FRAMING_PINS,modern.PINS,responses.PINS):
         for sig,digest in group.items():
             require(sig not in result or result[sig]==digest,'Conflicting research method pins')
             result[sig]=digest
@@ -258,6 +260,18 @@ def model(packages,hashes,agent,*,scenarios=None,background=False,
             require(memory is not None and e['preparation_complete'] and
                     e['confirmed_erase_sectors']==comparisons[side]['modeled_erase_sectors'],
                     'Synthetic preparation mismatch')
+            # Verify the synthetic erase request/response fixtures for confirmed sectors.
+            from airreps.workspace_status import START,SECTOR
+            partner=row['role']=='partner'
+            digest=hashlib.sha256()
+            for sector in e['confirmed_sector_indices']:
+                address=START+sector*SECTOR
+                fixture=responses.erase_fixture_evidence(address,partner=partner)
+                digest.update(bytes.fromhex(fixture['request_sha256']))
+                responses.confirm(responses.synthetic_reply('erase',partner=partner,address=address),
+                                  'erase',partner=partner,address=address)
+            e['synthetic_erase_fixture_count']=len(e['confirmed_sector_indices'])
+            e['synthetic_erase_fixture_digest_chain']=digest.hexdigest()
             prepared[side]=memory
             kind='synthetic_sector_preparation'
         elif stage=='program':
@@ -290,7 +304,11 @@ def model(packages,hashes,agent,*,scenarios=None,background=False,
             kind='unexecuted_state_query_placeholder'
         entry=dict(row,evidence_kind=kind)
         if stage in modern.PROFILE_1562:
-            entry['offline_request_fixture']=modern.fixture_evidence(stage,partner=row['role']=='partner')
+            partner=row['role']=='partner'
+            entry['offline_request_fixture']=modern.fixture_evidence(stage,partner=partner)
+            if stage in responses.SUPPORTED:
+                entry['synthetic_response_fixture']=responses.confirm(responses.synthetic_reply(stage,partner=partner),
+                                                                     stage,partner=partner)
         completed.append(entry)
     complete=failure is None and len(completed)==len(rows) and verified==marked==set(SIDES)
     handler=states.evaluate(states.TRANSFER,states.TRANSFER,manager='ex',
@@ -431,7 +449,8 @@ def main():
             require(all(x is None for x in paths) and a.bundle is None,'Self-test accepts no files')
             print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults(),
                                   activation_fault_matrix=activation.exercise(model),
-                                  activation_source_observations=activation.observations()),indent=2))
+                                  activation_source_observations=activation.observations(),
+                                  modern_response_observations=responses.observations()),indent=2))
             return 0
         if a.source_only:
             require(a.apk is not None and all(x is None for x in paths[1:]) and a.bundle is None,
