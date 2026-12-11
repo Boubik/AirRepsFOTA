@@ -5,6 +5,7 @@ No erase, program, state change, lock, transaction or commit operations.
 import asyncio
 from airreps.outbound_policy import send_readonly
 import struct
+import logging
 from airreps.airreps_fota import SERVICE, RX, TX, RaceFrames, require
 
 START = 0x244000
@@ -61,9 +62,16 @@ async def read_status(client, timeout, records, *, partner=False):
     require(rx is not None and tx is not None and 'notify' in rx.properties and 'write' in tx.properties,
             'Unexpected characteristics')
     queue,assembler=asyncio.Queue(),RaceFrames()
+    chunks=frames=0
     def notify(_,data):
+        nonlocal chunks,frames
+        chunks+=1
+        logging.debug('Workspace status RX chunk (%d B): %s',len(data),bytes(data).hex())
         try:
-            for frame in assembler.feed(data): queue.put_nowait(frame)
+            for frame in assembler.feed(data):
+                frames+=1
+                logging.debug('Workspace status RX frame: %s',frame.hex())
+                queue.put_nowait(frame)
         except ValueError as exc: queue.put_nowait(exc)
     async def receive():
         outer_ack=False
@@ -89,13 +97,32 @@ async def read_status(client, timeout, records, *, partner=False):
                 inner_ack=True
                 continue
             return decode(frame)
-    await asyncio.wait_for(client.start_notify(rx,notify),timeout)
+    route='Partner' if partner else 'Agent'
+    phase='subscribe'
+    logging.info('Workspace status %s: subscribe, query 0x0433 (timeout %.1fs)',route,timeout)
     try:
-        require(client.is_connected,'Disconnected before workspace status')
-        await asyncio.wait_for(send_readonly(client, tx, command),timeout)
-        result=await asyncio.wait_for(receive(),timeout)
-    finally:
-        if client.is_connected:
-            await asyncio.wait_for(client.stop_notify(rx),5)
-    require(client.is_connected,'Disconnected during workspace status')
+        await asyncio.wait_for(client.start_notify(rx,notify),timeout)
+        try:
+            require(client.is_connected,'Disconnected before workspace status')
+            phase='GATT write acknowledgement'
+            logging.debug('Workspace status TX: %s',command.hex())
+            await asyncio.wait_for(send_readonly(client, tx, command),timeout)
+            phase='RACE reply'
+            logging.info('Workspace status %s: GATT write acknowledged; waiting for RACE reply',route)
+            result=await asyncio.wait_for(receive(),timeout)
+        except BaseException:
+            if client.is_connected:
+                try:
+                    await asyncio.wait_for(client.stop_notify(rx),5)
+                except Exception:
+                    logging.warning('Workspace status notification cleanup failed; original error retained')
+            raise
+        else:
+            phase='notification cleanup'
+            if client.is_connected:
+                await asyncio.wait_for(client.stop_notify(rx),5)
+        require(client.is_connected,'Disconnected during workspace status')
+    except TimeoutError as exc:
+        raise TimeoutError(f'Workspace status {route}: {phase} timed out; chunks={chunks}, frames={frames}, connected={client.is_connected}') from exc
+    logging.info('Workspace status %s: validated reply (%d frames)',route,frames)
     return result
