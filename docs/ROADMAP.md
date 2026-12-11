@@ -44,3 +44,13 @@ The goal is a bounded, evidence-driven completion path rather than more standalo
 1. **Offline qualification:** integrated Ex1562 laboratory, exact APK/method/offer pins, original archive and .153 candidate checks are implemented. Require CI success and a local file-backed run on the retained private inputs. Remaining protocol work: compare the actual BullSuper serialization, response matching and integrity semantics with the legacy simulator; distinguish a complete transfer from activation. Do not infer compatibility from the model.
 2. **Read-only hardware qualification:** run the existing hardware regression checklist, verify reference binding, workspace queries, role changes and actual battery/power observations. RFCOMM is optional; BLE remains the known transport. No update or deliberate interruption of an actual update.
 3. **Update qualification:** require model-specific evidence of the upgrade path, packet profiles, filesystem requirements, activation and post-reset version/identity verification, plus a demonstrated independent recovery route. A target-section archive is not that route. Until these are established, keep every mutating command blocked. If these cannot be established, finish as a read-only diagnostic/backup tool with an offline laboratory, not an advertised live updater.
+
+
+## Qualification consolidation (0.60.0)
+
+- [x] Integrate retained diagnostic bundle validation, original archive and candidate preflight with the existing Ex1562 offline laboratory; aggregate link observations and conservative advisory thresholds.
+- [x] Use a shared diagnostic write/response timeout and fail closed on late ambiguous notification evidence.
+- [ ] Run file-backed qualification using the exact private APK, .153 packages, backup archive and a new complete three-cycle diagnostic bundle. The test fixture path is not proof that the actual private inputs pass.
+- [ ] Establish modern S505 program/integrity response semantics, filesystem requirements, activation/post-reset checks and an independent recovery mechanism before implementing a live update route.
+
+Do not add further research commands solely to increase coverage counts. Prioritize actual evidence and the existing integrated report. No mutating command is enabled.
