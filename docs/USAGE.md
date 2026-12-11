@@ -355,3 +355,16 @@ For a pair still reporting the original .23 version, `recovery-review BASELINE_B
 ### Stateful virtual transaction (0.65.0)
 
 The existing `python -m airreps ex1562-lab --self-test` now includes a 296-case virtual transaction fault matrix. The virtual pair has separate in-memory workspaces and checks fixture requests against its own state and bytes. The host checks replies and exact padded readback before proceeding. Loss before/after a modeled apply is indistinguishable in host evidence; the separate virtual oracle exists only for tests. No external transport can be passed to this harness. The file-backed laboratory also runs nominal virtual transactions using the pinned packages and synthetic erased workspaces for both hypothetical role mappings. Commit is an optional virtual phase, not a real activation. A filesystem requirement blocks the virtual commit; reset, restore, actual diagnostic stage wire exchanges and actual firmware behavior remain unmodeled. No live send, retry or resume.
+
+
+### Durable virtual journal and abstract recovery (0.66.0)
+
+`python -m airreps ex1562-lab --self-test --journal-dir virtual-journals` runs the existing synthetic laboratory and retains two nominal virtual journals in a new directory (one for each Agent mapping). Without `--journal-dir`, the crash matrix uses temporary journals. The same option works with the full file-backed laboratory, not `--source-only`. No Bluetooth communication occurs. Existing directories are rejected.
+
+Inspect a retained journal without running or resuming any transaction:
+
+```sh
+python -m airreps ex1562-lab --inspect-journal virtual-journals/agent-left.jsonl
+```
+
+Optionally supply `--expected-head SHA256` from an independently retained final report. A valid complete suffix removed from a journal cannot be detected by the chain alone; a missing terminal record still requires review. Interrupted/failed evidence and filesystem-blocked commit yield nonzero inspection exit status. Even a complete journal proves only the modeled exchange sequence, not actual device effects or readiness. Local file mode 0600, directory mode 0700, exclusive creation, flush/fsync per record and directory fsync where supported; local filesystem durability depends on the operating system and storage. SHA-256 chaining is not authentication. The virtual recovery matrix assumes a hypothetical boot rule and an independent direct-memory restore primitive; the original synthetic installed images are separate from staged bytes. No physical reset, bootloader, real restore, or firmware write route is provided.
