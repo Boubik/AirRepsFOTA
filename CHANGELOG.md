@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.52.0
+
+- Add pinned offline BullSuper base and Ex1562 dual-state handler models, preserving context-dependent notifications and distinguishing transfer, filesystem, commit and reset observations. Source validation checks the exact APK and seven instruction body SHA-256 digests.
+- Verify the abstract effects against an independent restricted branch interpreter of the supplied APK in 9,600 contexts; pin the matrix digest in eight regression tests. No SDK calls, device semantics, activation or recovery verified; no transport permission changes.
+
 ## 0.51.0
 
 - Analyze user-supplied BullSuper (19 valid DEX entries) and the exact prior AB1562_UT APK; document actual 1562 SDK differences, notably state-driven completion in BullSuper versus the 2020 inline commit queue.
