@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.50.0
+
+- Add apk-survey for protected APK container metadata, DEX checksum status and bounded global resource text hints. Strict executable DEX inventory remains unchanged. Four synthetic regression tests.
+- Record actual CloudCC 1.1.10 and FlyCC 2.0.29 static observations: both have four declared loader classes, Jiagu assets and SHA-1 mismatch; UI resources mention a distinct filesystem update. No modern SDK method or live command evidence.
+
 ## 0.49.0
 
 - Add explicit opt-in Classic RFCOMM read-only diagnostic probe for macOS/Linux, with optional IOBluetooth backend, existing outbound policy, strict known TWS profiles and fragmented replies. No automatic fallback, memory access or update commands. Channel must be selected explicitly; S505 Classic support is unverified.
