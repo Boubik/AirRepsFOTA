@@ -2,6 +2,7 @@
 """Read the fixed identity page on both earbuds; no mutating commands."""
 import argparse
 import asyncio
+from airreps.outbound_policy import send_readonly
 from contextlib import suppress
 import hashlib
 import json
@@ -50,7 +51,7 @@ async def read_partner(client, timeout):
     try:
         require(client.is_connected, 'Disconnected before Partner read')
         logging.info('Reading Partner identity page at %#x', ADDRESS)
-        await asyncio.wait_for(client.write_gatt_char(tx, PARTNER_REQUEST, response=True), timeout)
+        await asyncio.wait_for(send_readonly(client, tx, PARTNER_REQUEST), timeout)
 
         async def receive():
             ack = False
