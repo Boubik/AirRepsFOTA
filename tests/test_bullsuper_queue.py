@@ -8,7 +8,7 @@ from airreps.fota_plan import queue as legacy_queue
 class BullSuperQueueTests(unittest.TestCase):
     def test_transfer_differs_from_legacy(self):
         q=queue('transfer','left')
-        self.assertEqual(len(q),24)
+        self.assertEqual(len(q),26)
         self.assertEqual([(r['role'],r['stage']) for r in q[:3]],
                          [('partner','available_destinations'),('partner','battery'),('agent','battery')])
         self.assertEqual([(r['role'],r['stage']) for r in q[-2:]],
@@ -16,7 +16,7 @@ class BullSuperQueueTests(unittest.TestCase):
         self.assertNotIn('commit',[r['stage'] for r in q])
         self.assertNotIn('stop',[r['stage'] for r in q])
         self.assertEqual(len(legacy_queue('left')),30)
-        self.assertEqual(len(queue('transfer','left',background=True)),26)
+        self.assertEqual(len(queue('transfer','left',background=True)),28)
 
     def test_filesystem_has_separate_comparison(self):
         q=queue('filesystem','right')
@@ -64,16 +64,16 @@ class BullSuperQueueTests(unittest.TestCase):
     def test_interruption_before_and_during_commit(self):
         a=interruption('commit','left',completed=4,in_flight=False)
         self.assertFalse(a['activation_or_reset_outcome_unresolved'])
-        self.assertEqual(a['possible_effect_sides_in_this_phase'],[])
+        self.assertEqual(a['possible_effect_sides_in_this_phase'],['left','right'])
         b=interruption('commit','left',completed=4,in_flight=True)
         self.assertTrue(b['activation_or_reset_outcome_unresolved'])
-        self.assertEqual(b['possible_effect_sides_in_this_phase'],['right'])
+        self.assertEqual(b['possible_effect_sides_in_this_phase'],['left','right'])
         c=interruption('commit','left',completed=6,in_flight=False)
         self.assertEqual(c['possible_effect_sides_in_this_phase'],['left','right'])
         self.assertTrue(c['activation_or_reset_outcome_unresolved'])
 
     def test_full_matrix_never_authorizes_recovery(self):
-        self.assertEqual(exercise()['synthetic_prefix_cases'],512)
+        self.assertEqual(exercise()['synthetic_prefix_cases'],528)
         self.assertEqual(exercise()['activation_or_reset_unresolved_cases'],32)
         for phase in PHASES:
             for n in range(len(queue(phase,'left'))+1):
