@@ -75,7 +75,8 @@ def dex_classes(data):
     return dict(class_definitions=nc,relevant_defined_classes=sorted(matched))
 
 
-def inventory(path, *, include_methods=False):
+def inventory(path, *, include_methods=False, include_flow=False):
+    include_methods=include_methods or include_flow
     path=Path(path)
     require(path.is_file() and 0<path.stat().st_size<=MAX_APK,'Invalid APK size')
     # Read the bounded input once so its reported digest binds the ZIP bytes.
@@ -99,7 +100,7 @@ def inventory(path, *, include_methods=False):
                        bytes=len(data),**dex_classes(data))
             if include_methods:
                 from airreps.dex_methods import methods
-                entry.update(methods(data))
+                entry.update(methods(data,include_flow=include_flow))
             report.append(entry)
         native=sorted(x.filename for x in members if x.filename.startswith('lib/') and x.filename.endswith('.so'))
     return dict(scope='static_apk_inventory',apk_sha256=hashlib.sha256(raw).hexdigest(),
@@ -115,9 +116,10 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('apk',type=Path)
     p.add_argument('--methods',action='store_true',help='Include selected defined methods and symbolic invoke references')
+    p.add_argument('--flow',action='store_true',help='Include normal-flow edges and candidate literals (implies --methods)')
     a=p.parse_args()
     try:
-        print(json.dumps(inventory(a.apk,include_methods=a.methods),indent=2))
+        print(json.dumps(inventory(a.apk,include_methods=a.methods,include_flow=a.flow),indent=2))
     except (OSError,ValueError,RuntimeError,zipfile.BadZipFile,struct.error) as exc:
         print(f'ERROR: {type(exc).__name__}: {exc}',file=sys.stderr)
         return 1
