@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.59.0
+
+- Extend integrated Ex1562 source evidence with 17 storage programming/integrity method pins (77 total), including packet-map completion, observed SDK success-status exceptions and integrity stage limitations. No modern wire serializer or new permitted commands.
+- Require ordered relay acknowledgements in BLE diagnostic sessions; reject duplicate, unexpected, partial or overflowing streams. Preserve exact known unsolicited role-0 battery notifications and clean exact-NACK handling. Empty chunks are no-ops.
+- Add a separate matrix of 104 synthetic storage faults across roles and modes, alongside the existing 216-case transfer matrix. Eleven new regression tests. All hardware qualification and recovery gates remain closed.
+
 ## 0.58.0
 
 - Extend the integrated Ex1562 laboratory with 11 pinned BullSuper diagnostic constructor/relay/integrity methods and a static cross-check of four existing read-only command profiles. This corroborates IDs and payload field layouts, not the complete modern wire or response protocol.
