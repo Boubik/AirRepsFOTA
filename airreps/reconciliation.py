@@ -117,3 +117,45 @@ def assess(packages, hashes, identities, previous, first, second):
     else:
         classification='original_version_labels_workspace_not_matching'
     return dict(result,classification=classification,reason='manual_review_required')
+
+
+def exercise():
+    """Check classification on actual interrupted synthetic transaction reports."""
+    from airreps.integrated_replay import run
+    from airreps.workspace_compare import synthetic_snapshots
+
+    packages={'left':b'L'*4097,'right':b'R'*4097}
+    hashes={s:hashlib.sha256(data).hexdigest() for s,data in packages.items()}
+    identities={s:'synthetic-'+s for s in SIDES}
+    snapshots={s:synthetic_snapshots(data) for s,data in packages.items()}
+    cases=0
+    for agent in SIDES:
+        for failed_side in SIDES:
+            for stage in ('fota_start','commit'):
+                previous=run(packages,hashes,agent,control_fault=(failed_side,stage,'lost'))
+                for new_agent in SIDES:
+                    for versions,states,expected in (
+                            (('original','original'),('identical','identical'),
+                             'commit_outcome_unresolved' if stage=='commit' else 'both_workspaces_match_original_version_labels'),
+                            (('original','original'),('erased','dirty'),
+                             'commit_outcome_unresolved' if stage=='commit' else 'original_version_labels_workspace_not_matching'),
+                            (('candidate','original'),('identical','identical'),'mixed_versions'),
+                            (('candidate','candidate'),('identical','identical'),'both_candidate_labels_observed'),
+                            (('original','other'),('identical','identical'),'unexpected_version'),
+                            (('unknown','original'),('unknown','identical'),'incomplete_observations')):
+                        samples=[Sample('synthetic-new-session',identities[s],s,
+                                        'agent' if s==new_agent else 'partner',version,
+                                        snapshots[s][state])
+                                 for s,version,state in zip(SIDES,versions,states)]
+                        r=assess(packages,hashes,identities,previous,samples,list(reversed(samples)))
+                        require(r['observations_consistent'] is True and
+                                r['agent_changed']==(new_agent!=agent) and
+                                r['classification']==expected and
+                                r['prior_confirmed_commits']==previous['simulated_commits'] and
+                                r['prior_commit_outcome_ambiguous']==(stage=='commit') and
+                                not r['flash_allowed'] and not r['resume_verified']
+                                and not r['recovery_verified'] and r['automatic_retries']==0,
+                                'Synthetic reconciliation classification mismatch')
+                        cases+=1
+    return dict(cases_checked=cases,synthetic_only=True,
+                live_recovery_verified=False,flash_allowed=False)
