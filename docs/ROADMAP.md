@@ -36,3 +36,11 @@
 - [ ] Review power, transport, integrity and rollback gates before enabling any write operation.
 
 No flash update is enabled. A complete target-section backup is not a restorable full image.
+
+## Convergence plan (0.57.0)
+
+The goal is a bounded, evidence-driven completion path rather than more standalone research commands. The read-only tool and the synthetic update laboratory are distinct deliverables.
+
+1. **Offline qualification:** integrated Ex1562 laboratory, exact APK/method/offer pins, original archive and .153 candidate checks are implemented. Require CI success and a local file-backed run on the retained private inputs. Remaining protocol work: compare the actual BullSuper serialization, response matching and integrity semantics with the legacy simulator; distinguish a complete transfer from activation. Do not infer compatibility from the model.
+2. **Read-only hardware qualification:** run the existing hardware regression checklist, verify reference binding, workspace queries, role changes and actual battery/power observations. RFCOMM is optional; BLE remains the known transport. No update or deliberate interruption of an actual update.
+3. **Update qualification:** require model-specific evidence of the upgrade path, packet profiles, filesystem requirements, activation and post-reset version/identity verification, plus a demonstrated independent recovery route. A target-section archive is not that route. Until these are established, keep every mutating command blocked. If these cannot be established, finish as a read-only diagnostic/backup tool with an offline laboratory, not an advertised live updater.
