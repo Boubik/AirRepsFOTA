@@ -76,6 +76,12 @@ def source_check(path, *, pins=PINS, offer_sites=None):
     prefixes=(SDK,FOTA)
     if any(sig.startswith('Lcom/airoha/libutils/CRC8;->') for sig in pins):
         prefixes+=('Lcom/airoha/libutils/CRC8;',)
+    for owner in ('Lcom/airoha/libbase/RaceCommand/packet/RacePacket;',
+                  'Lcom/airoha/libbase/relay/RaceCmdRelayPass;',
+                  'Lcom/airoha/libbase/relay/Dst;',
+                  'Lcom/airoha/liblinker/host/TxScheduler;'):
+        if any(sig.startswith(owner+'->') for sig in pins):
+            prefixes+=(owner,)
     for prefix in prefixes:
         found.extend(methods(d,class_prefix=prefix)['methods'])
     report=dict(apk_sha256=APK_SHA256,dex_sha256=DEX_SHA256,
