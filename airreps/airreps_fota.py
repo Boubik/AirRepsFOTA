@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from airreps.outbound_policy import send_readonly
+from airreps.devices import bluetooth_unavailable,log_bluetooth_unavailable
 from contextlib import suppress
 import hashlib
 import json
@@ -388,6 +389,9 @@ async def probe(address, scan_timeout=5, connect_timeout=30, reply_timeout=20, a
                 result=await session(client,names,reply_timeout)
             return dict(queries=result,probe_complete=complete_probe(result,names),flash_allowed=False,physical_roles_verified=False,reported_sides_distinct=bool('identity' in result and 'identity_partner' in result and result['identity'].get('side') and result['identity_partner'].get('side') and result['identity']['side']!=result['identity_partner']['side']))
         except Exception as exc:
+            if bluetooth_unavailable(exc):
+                log_bluetooth_unavailable(exc)
+                raise
             log.warning('%s failed: %s: %s',stage,type(exc).__name__,exc)
             if connected or attempt+1==attempts:
                 raise RuntimeError(f'{stage}: {type(exc).__name__}: {exc}') from exc
