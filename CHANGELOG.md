@@ -2,6 +2,10 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.68.2
+
+- Add `capture-survey` to discover candidate RACE ATT handle pairs from existing Android btsnoop logs or bugreport ZIP members. Distinguish matching characteristic UUID declarations from recognizable frame heuristics; flag reused connection handles and never select a route automatically. Refactor ATT reassembly for per-connection epochs while preserving explicit selection for trace review. Three additional regression tests. No live commands or capture generation.
+
 ## 0.68.1
 
 - Extend offline `update-trace` with optional `--left`, `--right`, `--agent-side` candidate payload comparison. Hash each decoded program page and compare address and digest against pinned .153 package bytes. Count distinct/missing nonblank pages, duplicates, mismatches and matching zero-status fixture replies separately. Explicit assumed Agent routing; no device readback or write authorization. Two additional regression tests.
