@@ -79,3 +79,25 @@ class CombinedPreflightTests(unittest.TestCase):
         firmware['package_sha256']=dict(left='9'*64,right='2'*64)
         with self.assertRaisesRegex(ValueError,'Candidate changed'):
             self.evaluate(original,info,probe,firmware)
+
+    def test_pair_state_disagreement_even_when_each_capture_agrees(self):
+        original,info,probe,firmware=fixtures()
+        probe['sides']['left']['state_hex']='0311'
+        info['sides']['left']['state_hex']='0311'
+        r=self.evaluate(original,info,probe,firmware)
+        self.assertTrue(all(x['captured_fields_match'] for x in r['sides'].values()))
+        self.assertIn('paired_fota_states_differ',r['blockers'])
+        self.assertFalse(r['offline_cross_checks_pass'])
+
+    def test_pair_partition_disagreement_even_when_each_capture_agrees(self):
+        import copy
+        original,info,probe,firmware=fixtures()
+        records=copy.deepcopy(probe['sides']['left']['records'])
+        # Change only a field outside the workspace record; its fit remains valid.
+        records[1]['candidate_length']-=4096
+        probe['sides']['left']['records']=records
+        info['sides']['left']['candidate_partitions']=records
+        r=self.evaluate(original,info,probe,firmware)
+        self.assertTrue(all(x['captured_fields_match'] for x in r['sides'].values()))
+        self.assertIn('paired_partition_layouts_differ',r['blockers'])
+        self.assertFalse(r['offline_cross_checks_pass'])
