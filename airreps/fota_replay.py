@@ -46,18 +46,29 @@ def synthetic_reply(address, *, partner=False, status=0):
     return [inner]
 
 
-def replay(package, *, partner=False, fault=None, fault_at=None):
-    """One in-flight page, no automatic retries, final simulated readback."""
+def replay(package, *, partner=False, fault=None, fault_at=None, prepared_workspace=None):
+    """Offline replay on erased or exactly matching synthetic sectors.
+
+    None retains the original fully erased simulation. An explicit prepared
+    snapshot must contain only whole matching or erased sectors; no implicit
+    erasure, live data collection, or automatic resume is performed.
+    """
     padded=padded_package(package)
     require(fault is None or fault in FAULTS,'Unknown replay fault')
+    erased=b'\xff'*SECTOR
+    initial=b'\xff'*len(padded) if prepared_workspace is None else prepared_workspace
+    require(isinstance(initial,bytes) and len(initial)==len(padded), 'Invalid prepared workspace size')
+    require(all(initial[i:i+SECTOR] in (erased,padded[i:i+SECTOR])
+                for i in range(0,len(padded),SECTOR)), 'Prepared workspace contains dirty sectors')
     pages=[offset for start in range(0,len(padded),SECTOR)
+           if initial[start:start+SECTOR]!=padded[start:start+SECTOR]
            for offset in range(start+SECTOR-PAGE,start-1,-PAGE)
            if padded[offset:offset+PAGE]!=BLANK]
     require((fault is None and fault_at is None) or
             (fault=='wrong_readback' and fault_at is None) or
             (fault not in (None,'wrong_readback') and type(fault_at) is int and 1<=fault_at<=len(pages)),
             'Invalid fault location')
-    memory=bytearray(b'\xff'*len(padded))
+    memory=bytearray(initial)
     confirmed=sent=0
     ack_bytes=0
     def result(error=None, ambiguous=False, readback=False):
