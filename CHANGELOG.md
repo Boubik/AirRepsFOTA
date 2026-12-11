@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.48.0
+
+- Add opt-in Dalvik normal-flow analysis, signed conditional/goto offsets, packed/sparse switch and array payload validation, instruction-boundary reachability and catalog-matching integer literal candidates. No exception edges, dataflow or command-use inference.
+- Add apk-callgraph for symbolic call sites, internal/external selected definitions and optional entry reachability; exclude normal-flow-unreached calls from traversal. Nine regression tests cover synthetic bytecode and graph cases. No real APK verification or new live commands.
+
 ## 0.47.0
 
 - Add opt-in APK method inventory for relevant marker classes: encoded method definitions, signatures, access flags, instruction digests and symbolic invoke references. Walk standard Dalvik instruction boundaries and skip bounded switch/array payloads; reject unknown opcodes and malformed bounds. Dynamic invoke-custom sites remain unresolved.
