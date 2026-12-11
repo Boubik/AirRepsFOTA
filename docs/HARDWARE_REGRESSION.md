@@ -112,3 +112,17 @@ python -m airreps ex1562-lab BullSuper.apk ORIGINAL_ARCHIVE.zip LEFT_153.bin RIG
 ```
 
 This combines the pinned source, candidate/backup cross-check and synthetic laboratory with sealed retained diagnostics. The JSON qualification summary reports observation blockers. A nonzero exit means a failed check or inconsistent observations; preserve stderr and the report. A zero exit is NOT permission to flash. The reference archive is not a verified recovery image. All command examples remain read-only toward the earbuds, and no actual update is part of this checklist. The stricter shared query deadline and late-notification checks require real-hardware regression; do not compensate by blindly retrying a failed query.
+
+
+## Post-event read-only review (0.61.0)
+
+Only collect these observations when the device responds normally to existing diagnostics. Do not create an actual interrupted update just to exercise recovery. The original .23 diagnostic bundle remains the baseline. Obtain two separate read-only `probe` reports sequentially, with no concurrent BLE applications, retaining the original files privately. Use `--attempts 1` for these observations, and stop on incomplete output or errors:
+
+```sh
+umask 077
+python -m airreps probe --address YOUR_DEVICE_ID --attempts 1 > after-1.json
+python -m airreps probe --address YOUR_DEVICE_ID --attempts 1 > after-2.json
+python -m airreps recovery-review ORIGINAL_BASELINE_BUNDLE after-1.json after-2.json
+```
+
+These commands can also be tested on the unchanged pair; expect consistent original version labels if the reported metadata/layout/state remain consistent. An absent peer or unresponsive device is an unresolved observation, not a reason to try arbitrary reset or bootloader requests. No recovery or firmware update command is authorized. Do not supply a guessed candidate version label. Different captures alone do not prove physical pair identity or freshness.
