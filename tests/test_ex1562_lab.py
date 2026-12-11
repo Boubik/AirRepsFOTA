@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 from unittest.mock import patch
-from airreps.ex1562_lab import model,exercise,merged_pins,main
+from airreps.ex1562_lab import model,exercise,merged_pins,main,diagnostic_protocol_crosscheck
 from airreps.bullsuper_queue import queue
 
 PACKAGES={'left':b'A'*4096+b'B'*512,'right':b'C'*4096+b'D'*512}
@@ -75,11 +75,20 @@ class Ex1562LabTests(unittest.TestCase):
                                          flash_allowed=False))
 
     def test_union_pins(self):
-        self.assertEqual(len(merged_pins()),49)
+        self.assertEqual(len(merged_pins()),60)
         with patch('airreps.ex1562_lab.settings.PINS',
                    {next(iter(merged_pins())):'0'*64}):
             with self.assertRaisesRegex(ValueError,'Conflicting'):
                 merged_pins()
+
+    def test_diagnostic_protocol_crosscheck(self):
+        r=diagnostic_protocol_crosscheck()
+        self.assertEqual(r['source_method_pins'],11)
+        self.assertEqual({x['query']:x['command_id'] for x in r['rows']},
+                         dict(battery='0x0cd6',version='0x1c07',tws_partition='0x1c00',state='0x1c04'))
+        self.assertTrue(all(x['existing_direct_request_consistent'] and x['existing_relay_command_id_consistent'] for x in r['rows']))
+        for flag in ('sdk_relay_wrapper_serialization_verified','sdk_response_parser_equivalence_verified','modern_integrity_profile_verified','modern_program_profile_verified','flash_allowed'):
+            self.assertFalse(r[flag])
 
     def test_self_test_cli_never_loads_apk(self):
         with patch('sys.argv',['ex1562-lab','--self-test']),patch('builtins.print'),patch(
