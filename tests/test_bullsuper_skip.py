@@ -1,6 +1,6 @@
 import unittest
 
-from airreps.bullsuper_skip import evaluate,exercise,PINS
+from airreps.bullsuper_skip import evaluate,exercise,PINS,registrations
 from airreps.bullsuper_factory import verify_methods
 
 A=b'\xaa'*32
@@ -36,6 +36,7 @@ class PartialSkipTests(unittest.TestCase):
         self.assertEqual(r['sdk_skip_label'],'All_stages')
         self.assertFalse(r['last_diff_after'])
         self.assertFalse(r['actual_skip_allowed'])
+        self.assertTrue(r['prior_last_flag_conflicts_with_digest'])
 
     def test_prefix_mismatch_or_absent_prefix(self):
         r=context(prefix_observed=A)
@@ -69,6 +70,17 @@ class PartialSkipTests(unittest.TestCase):
             with self.subTest(kw=kw),self.assertRaises(ValueError):
                 context(**kw)
 
+    def test_skip_registrations_do_not_remove_integrity_or_state(self):
+        r=registrations()
+        for role in ('agent','partner'):
+            stages=r['stage_object_registrations'][role]
+            self.assertEqual(stages['erase_status'],{'Compare_stages':('compare_partition',),
+                                                      'CompareErase_stages':('compare_partition','erase')})
+            self.assertEqual(stages['compare_partition'],{'Erase_stages':('erase',),
+                                                          'All_stages':('erase','program')})
+        self.assertTrue(r['integrity_and_state_not_registered_for_skip_here'])
+        self.assertFalse(r['actual_skip_allowed'])
+
     def test_matrix_and_pins(self):
         r=exercise()
         self.assertEqual(r['synthetic_contexts'],128)
@@ -76,4 +88,4 @@ class PartialSkipTests(unittest.TestCase):
                          {'unknown':64,'None':32,'Erase_stages':29,'All_stages':3})
         self.assertFalse(r['actual_skip_allowed'])
         self.assertEqual(verify_methods([dict(signature=k,instruction_sha256=v)
-                                         for k,v in PINS.items()],pins=PINS),6)
+                                         for k,v in PINS.items()],pins=PINS),10)
