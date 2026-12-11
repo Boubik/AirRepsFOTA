@@ -16,6 +16,7 @@ COMMANDS = {
     'classic-probe': ('classic_probe', 'Experimental read-only Classic RFCOMM diagnostics'),
     'probe': ('airreps_fota', 'Read both earbud identities and firmware versions'),
     'battery': ('telemetry', 'Experimental battery query'),
+    'recovery-review': ('recovery_review', 'Compare two retained post-event probes with a sealed baseline'),
     'diagnostic-bundle': ('diagnostic_bundle', 'Capture a private single-session diagnostic bundle'),
     'diagnostic-inspect': ('diagnostic_compare', 'Validate a retained diagnostic bundle offline'),
     'diagnostic-compare': ('diagnostic_compare', 'Compare two retained diagnostic bundles offline'),
