@@ -136,3 +136,46 @@ Run `python -m airreps ex1562-lab --source-only BullSuper.apk` locally with the 
 ## Original section re-observation (0.63.0)
 
 The optional `recovery-review` archive comparison is for the unchanged or again-reporting-.23 pair only. For a future separate observation, use a new reference and new backup checkpoint directory, never reuse the original checkpoints as fresh evidence. Audit/export the complete .153 target coverage with the original pinned candidate pair, then compare the newly exported ZIP with the original ZIP using `--original-archive` and `--observed-archive`. Preserve both archives and stop on any mismatch. This is a read-only byte comparison, not an instruction to perform a recovery or intentionally interrupt an update. No independent recovery route has been demonstrated.
+
+
+## 0.67.0 first regression after the offline milestone
+
+This is the recommended consolidated path. All actual device operations are read-only. Do not run an update, deliberately interrupt firmware, or send a guessed recovery request. No need to repeat the original 501-block backup. Use the same existing reference and checkpoint directories and original .153 catalog filenames. Keep them private and unchanged. Start from a clean checkout of the intended version. Commands are POSIX shell examples; substitute real paths and address first. Stop at the first nonzero exit status (the JSON/stderr are evidence, not permission to retry). Run each stage separately.
+
+**A — Offline, no connection needed**
+
+```sh
+python -m airreps --version
+python -m unittest discover -s tests -v
+umask 077
+python -m airreps ex1562-lab --self-test --journal-dir virtual-067 > self-test-067.json
+python -m airreps ex1562-lab --source-only BullSuper.apk > source-067.json
+```
+
+`virtual-067` must be new. Expected: version 0.67.0, passing tests (private-input tests may skip), successful virtual results and 123 source body pins plus 61 queue sites. Source-only uses the exact original APK. If any pin mismatches, retain the failure; do not bypass it. If candidate packages and archive are available, run the full offline lab before hardware as well:
+
+```sh
+python -m airreps ex1562-lab BullSuper.apk ORIGINAL_ARCHIVE.zip LEFT_153.bin RIGHT_153.bin > offline-067.json
+```
+
+**B — Read-only pair binding and sealed observation**
+
+Use an awake Mac, previously successful case arrangement, both earbuds charged, no concurrent Bluetooth tools or phone applications. Use the original reference and checkpoint paths explicitly if nondefault. Replace the example address and filenames. Do not use the optional workspace experiments initially.
+
+```sh
+python -m airreps backup --check-only --address YOUR_DEVICE_ID --reconnects 0 --connect-attempts 1
+python -m airreps diagnostic-bundle diagnostics-067 --address YOUR_DEVICE_ID --cycles 3
+python -m airreps diagnostic-inspect diagnostics-067
+```
+
+Expected: original .23 on both sides, successful reference binding, complete sealed bundle and three link cycles. Roles may swap between sessions; the role-0 telemetry is not established physical battery measurement. Retain errors rather than blindly retrying. Do not compare an incomplete bundle as if complete.
+
+**C — Offline combined report using the actual retained inputs**
+
+```sh
+python -m airreps ex1562-lab BullSuper.apk ORIGINAL_ARCHIVE.zip LEFT_153.bin RIGHT_153.bin --bundle diagnostics-067 > qualification-067.json
+```
+
+Expected: complete source check, candidate and archive coverage checks, synthetic nominal completion and no observation blockers. Paired FOTA state/layout disagreement is now an observation blocker. Even a successful result has flash_allowed=false, and does not establish snapshot freshness, physical power, vendor authenticity, actual update compatibility or recovery. Optional original-section re-observation and separate experimental workspace queries are not prerequisites for this first regression. Preserve local raw evidence; share only the relevant error and redacted summary unless further raw analysis is required.
+
+**D — Stop here.** An actual update or restore is not part of this release. The missing evidence is a matching S505 update trace/verified protocol semantics (including filesystem and activation), and an independent demonstrated recovery path. A read-only regression alone does not remove these blockers.
