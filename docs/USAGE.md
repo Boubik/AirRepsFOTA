@@ -198,3 +198,8 @@ The same fota-plan command now includes offline_page_roundtrip for both routes o
 ### Confirmation replay (0.31.0)
 
 The existing offline fota-plan additionally reports offline_confirmation_replay per physical package and route. All responses are synthetic; status, address, relay acknowledgement and final readback are checked in a model. A missing confirmation is ambiguous even if the model applied the page. There is no automatic retry or resume. The output never grants flash permission. No new hardware tests are required to use this offline functionality.
+
+
+### Offline workspace comparison (0.32.0)
+
+The same fota-plan command includes offline_workspace_scenarios for each physical package: unknown, erased, matching_prefix (first half of sectors), identical, and dirty. All known inputs are synthetic. A matching sector is preserved, a dirty mismatch is modeled as erased then programmed, and complete padded bytes must match at final simulated readback. Unknown contents are unresolved, not assumed blank. No live workspace hash query, update or resume permission is provided.

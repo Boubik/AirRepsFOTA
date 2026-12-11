@@ -11,6 +11,7 @@ from airreps.firmware_diff import load_original, LAYOUT
 from airreps.workspace_status import START, LENGTH, SECTOR
 from airreps.fota_codec import roundtrip
 from airreps.fota_replay import replay
+from airreps.workspace_compare import scenarios as workspace_scenarios
 
 APK_SHA256 = '33c30b01384b1c7c9e0de8022dd1de6af58a2da453eb9704058c0b7b6455209b'
 SIDES=('left','right')
@@ -108,7 +109,8 @@ def build(archive,left,right):
                            pages_256=padded//256,capacity_after_padding=LENGTH-padded,
                            original_coverage_bytes=sum(len(b) for b in original[side].values()),
                            offline_page_roundtrip=[roundtrip(data),roundtrip(data,partner=True)],
-                           offline_confirmation_replay=[replay(data),replay(data,partner=True)])
+                           offline_confirmation_replay=[replay(data),replay(data,partner=True)],
+                           offline_workspace_scenarios=workspace_scenarios(data))
     scenarios=[]
     for agent in SIDES:
         steps=queue(agent)

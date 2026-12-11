@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.32.0
+
+- Inspect legacy SDK SHA-256 comparison stage and add conservative offline workspace model for erased, matching-prefix, identical, dirty and unknown contents.
+- Add strict synthetic hash-response parser, aligned workspace bounds and exact modeled readback. Unknown workspace never resolves or authorizes skipping.
+- Integrate per-package workspace scenarios into fota-plan; eight regression tests. No live hash queries, erase, program or commit commands added.
+
 ## 0.31.0
 
 - Add offline page-confirmation parser and synthetic response replay with address, status, relay envelope and page-count checks.
