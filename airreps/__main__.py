@@ -14,6 +14,9 @@ COMMANDS = {
     'benchmark': ('read_benchmark', 'Measure read throughput against existing backup'),
     'probe': ('airreps_fota', 'Read both earbud identities and firmware versions'),
     'battery': ('telemetry', 'Experimental battery query'),
+    'diagnostic-bundle': ('diagnostic_bundle', 'Capture a private single-session diagnostic bundle'),
+    'diagnostic-inspect': ('diagnostic_compare', 'Validate a retained diagnostic bundle offline'),
+    'diagnostic-compare': ('diagnostic_compare', 'Compare two retained diagnostic bundles offline'),
     'link-check': ('link_check', 'Observe bounded read-only BLE link cycles'),
     'combined-preflight': ('combined_preflight', 'Cross-check diagnostics, firmware and archive offline'),
     'fota-info': ('fota_info', 'Read FOTA information and experimental TWS/battery telemetry'),
@@ -71,7 +74,7 @@ def main():
     old = sys.argv
     try:
         sys.argv = ['python -m airreps '+command]+rest
-        return mod.main()
+        return mod.inspect_main() if command=='diagnostic-inspect' else mod.main()
     finally:
         sys.argv = old
 
