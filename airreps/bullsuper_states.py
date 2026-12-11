@@ -99,7 +99,7 @@ def evaluate(agent,partner,*,manager,flash_operation_allowed=False,
                 events.append('field:starting=false')
                 notify('StartFota')
             elif needs_filesystem:
-                events.append('progress:partner=50')
+                events.extend(('progress:partner=50','notifyTransferCompleted'))
             else:
                 events.extend(('progress:partner=100','notifyTransferCompleted'))
         elif agent==partner==RESET:
