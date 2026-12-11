@@ -11,7 +11,7 @@ from airreps.firmware_diff import load_original, LAYOUT
 from airreps.workspace_status import START, LENGTH, SECTOR
 from airreps.fota_codec import roundtrip
 from airreps.fota_replay import replay
-from airreps.workspace_compare import scenarios as workspace_scenarios
+from airreps.workspace_compare import scenarios as workspace_scenarios, synthetic_snapshots
 from airreps.transaction_guard import exercise
 from airreps.integrated_replay import run as integrated_run, validate_faults, validate_control_faults
 
@@ -129,9 +129,25 @@ def build(archive,left,right):
                 combined['simulated_readback_sides']==['left','right'] and
                 combined['simulated_commits']==ok['simulated_commits'] and
                 combined['flash_allowed'] is False, 'Integrated offline replay failed')
+        # Exercise a nontrivial mixed workspace with the actual input packages.
+        # All snapshots are generated locally, never measured from earbuds.
+        mixed_names={agent:'matching_prefix',next(s for s in SIDES if s!=agent):'dirty'}
+        mixed=integrated_run(packages,checked['package_sha256'],agent,workspace_snapshots={
+            side:synthetic_snapshots(packages[side])[name] for side,name in mixed_names.items()})
+        require(mixed['simulation_complete'] is True and
+                mixed['simulated_commits']==ok['simulated_commits'] and
+                mixed['simulated_readback_sides']==['left','right'] and
+                mixed['flash_allowed'] is False and mixed['resume_verified'] is False,
+                'Mixed synthetic workspace replay failed')
+        for side,name in mixed_names.items():
+            expected=details[side]['offline_workspace_scenarios'][name]
+            require(mixed['synthetic_workspace_comparisons'][side]==expected and
+                    mixed['transfer_replays'][side]['confirmed_pages']==expected['modeled_program_pages'],
+                    'Mixed workspace comparison/replay disagreement')
         scenarios.append(dict(agent=agent,stages=steps,success=ok,
                               offline_transaction_events=exercise(steps,checked['package_sha256']),
                               integrated_replay=combined,
+                              mixed_synthetic_workspace=dict(states=mixed_names,replay=mixed),
                               failure_boundaries_checked=len(failures),
                               ambiguous_commit_boundaries=sum(r['ambiguous_commit'] for r in failures)))
     return dict(mode='offline_model_only',source_apk_sha256=APK_SHA256,
