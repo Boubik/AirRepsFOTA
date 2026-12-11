@@ -15,6 +15,7 @@ from airreps import bullsuper_factory as factory, bullsuper_settings as settings
 from airreps import bullsuper_queue as queues, bullsuper_skip as skip
 from airreps import bullsuper_states as states
 from airreps import activation_model as activation
+from airreps import modern_control as modern
 from airreps.firmware_check import check
 from airreps.firmware_diff import load_original
 from airreps.fota_codec import padded_package
@@ -178,13 +179,14 @@ def verify_source_only(apk):
                 storage_protocol_observations=storage_protocol_observations(),
                 activation_source_observations=activation.observations(),
                 framing_source_observations=framing_observations(),
+                modern_control_crosscheck=modern.crosscheck(),
                 candidate_packages_checked=False,backup_archive_checked=False,
                 live_protocol_verified=False,recovery_verified=False,flash_allowed=False)
 
 
 def merged_pins():
     result={}
-    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS,activation.PINS,FRAMING_PINS):
+    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS,activation.PINS,FRAMING_PINS,modern.PINS):
         for sig,digest in group.items():
             require(sig not in result or result[sig]==digest,'Conflicting research method pins')
             result[sig]=digest
