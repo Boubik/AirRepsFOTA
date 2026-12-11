@@ -181,3 +181,10 @@ python -m airreps firmware-diff backups/S505-original-target-sections.zip LEFT_P
 ```
 
 Use the original .153 or .190 filenames. Reports include equal/changed bytes, differing 4 KiB blocks, uncovered tails and left/right differences. No BLE access, raw byte output or update commands. Absolute-offset differences can overstate semantic changes when code moves; an identical section is not permission to skip a stage in the device's actual update protocol.
+
+
+## Legacy dual-FOTA model and experimental workspace query (0.29.0)
+
+Offline: `python -m airreps fota-plan backups/S505-original-target-sections.zip LEFT_PACKAGE RIGHT_PACKAGE`. Use original .153 package names. Both role assignments and failure at each legacy queue boundary are simulated. No device access. A successful simulation is not authorization to update.
+
+Live read-only: `python -m airreps fota-info --workspace`. This additionally asks both sides for the candidate workspace erase-status bitmap (0x0433, derived from the supplied 2020 SDK). It does not erase anything. Unexpected response, partition map, ACK or role fails closed. Normal fota-info remains unchanged. No modern bitmap semantics or update readiness implied.
