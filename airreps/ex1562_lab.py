@@ -288,7 +288,10 @@ def model(packages,hashes,agent,*,scenarios=None,background=False,
         elif stage=='query_state':
             require(verified==marked==set(SIDES),'Both sides must pass synthetic checks')
             kind='unexecuted_state_query_placeholder'
-        completed.append(dict(row,evidence_kind=kind))
+        entry=dict(row,evidence_kind=kind)
+        if stage in modern.PROFILE_1562:
+            entry['offline_request_fixture']=modern.fixture_evidence(stage,partner=row['role']=='partner')
+        completed.append(entry)
     complete=failure is None and len(completed)==len(rows) and verified==marked==set(SIDES)
     handler=states.evaluate(states.TRANSFER,states.TRANSFER,manager='ex',
                             needs_filesystem=needs_filesystem) if complete else None
