@@ -7,15 +7,15 @@ from dataclasses import replace
 import hashlib
 
 from airreps.airreps_fota import require
-from airreps.fota_codec import BLANK, PAGE, padded_package
+from airreps.fota_codec import padded_package
 from airreps.fota_replay import replay, FAULTS
-from airreps.workspace_compare import compare, ERASED
-from airreps.workspace_status import SECTOR
+from airreps.workspace_compare import compare, synthetic_snapshots
+from airreps.erase_model import prepare, FAULTS as ERASE_FAULTS
 from airreps.transaction_guard import Transaction
 from airreps.control_codec import PROFILE, FAULTS as CONTROL_FAULTS, replay_control
 
 
-def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, control_fault=None, workspace_snapshots=None):
+def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, control_fault=None, workspace_snapshots=None, erase_fault=None):
     # Lazy import avoids a module-level dependency cycle.
     from airreps.fota_plan import queue
     require(set(packages)==set(hashes)=={'left','right'}, 'Both physical packages required')
@@ -26,15 +26,17 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
             and control_fault[0] in packages and control_fault[1] in PROFILE
             and (control_fault[2] in CONTROL_FAULTS or (control_fault[1]=='commit' and control_fault[2]=='battery_low'))),
             'Invalid control fault selection')
+    require(erase_fault is None or (fault is None and control_fault is None
+            and isinstance(erase_fault,tuple) and len(erase_fault)==3
+            and erase_fault[0] in packages and erase_fault[1] in ERASE_FAULTS
+            and type(erase_fault[2]) is int and erase_fault[2]>0), 'Invalid erase fault selection')
     require(workspace_snapshots is None or (isinstance(workspace_snapshots,dict)
             and set(workspace_snapshots)==set(packages)), 'Both synthetic workspace snapshots required')
-    targets={}
     snapshots={}
     expected_pages={}
     for side,data in packages.items():
         padded=padded_package(data)
         require(hashlib.sha256(data).hexdigest()==hashes[side], 'Physical package digest mismatch')
-        targets[side]=padded
         snapshots[side]=b'\xff'*len(padded) if workspace_snapshots is None else workspace_snapshots[side]
         require(snapshots[side] is None or (isinstance(snapshots[side],bytes)
                 and len(snapshots[side])==len(padded)), 'Invalid synthetic workspace snapshot')
@@ -45,6 +47,7 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
     evidence={}
     comparisons={}
     prepared={}
+    erase_replays={}
     failure_stage=None
     error=None
     for _ in tx.steps:
@@ -71,19 +74,22 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
             expected_pages[side]=comparison['modeled_program_pages']
         elif event.stage=='erase':
             require(side in comparisons and side not in prepared, 'Missing or duplicate workspace preparation')
-            old=snapshots[side]
-            target=targets[side]
-            sectors=[]
-            erase_count=0
-            for i in range(0,len(target),SECTOR):
-                current=old[i:i+SECTOR]
-                if current==target[i:i+SECTOR] or current==ERASED:
-                    sectors.append(current)
-                else:
-                    sectors.append(ERASED)
-                    erase_count+=1
-            require(erase_count==comparisons[side]['modeled_erase_sectors'], 'Modeled erase count mismatch')
-            prepared[side]=b''.join(sectors)
+            injected=erase_fault if erase_fault is not None and erase_fault[0]==side else None
+            memory,erasure=prepare(packages[side],snapshots[side],
+                                   fault=injected[1] if injected else None,
+                                   fault_at=injected[2] if injected else None)
+            erase_replays[side]=erasure
+            require(erasure['expected_erase_sectors']==comparisons[side]['modeled_erase_sectors'],
+                    'Modeled erase count mismatch')
+            if not erasure['preparation_complete']:
+                failure_stage=dict(side=side,stage=event.stage)
+                error='Synthetic erase confirmation or readback unavailable'
+                tx.cancel('fota_fail')
+                break
+            require(memory is not None and erasure['confirmed_erase_sectors']==erasure['expected_erase_sectors']
+                    and hashlib.sha256(memory).hexdigest()==erasure['prepared_sha256'],
+                    'Incomplete synthetic erase evidence')
+            prepared[side]=memory
         elif event.stage=='program':
             require(side in prepared and side not in transfers, 'Program without modeled preparation or duplicate program')
             r=replay(packages[side],partner=event.role=='partner',
@@ -112,7 +118,7 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
             break
     report=tx.report()
     return dict(report,agent=agent,transfer_replays=transfers,
-                synthetic_workspace_comparisons=comparisons,
+                synthetic_workspace_comparisons=comparisons,synthetic_erase_replays=erase_replays,
                 simulated_readback_sides=sorted(evidence),failure_stage=failure_stage,
                 data_plane_error=error,control_plane_error=control_error,control_replays=controls,
                 other_stage_confirmations_synthetic=True,
@@ -190,3 +196,39 @@ def validate_control_faults():
     return dict(cases_checked=cases,partial_commit_cases=partial_commits,
                 synthetic_small_packages=True,exact_confirmed_prefix_checked=True,
                 no_automatic_retry_or_resume=True,flash_allowed=False)
+
+
+def validate_erase_faults():
+    """Check first/last dirty sector failures on each side and route."""
+    packages={'left':b'L'*4097,'right':b'R'*4097}
+    hashes={s:hashlib.sha256(data).hexdigest() for s,data in packages.items()}
+    snapshots={s:synthetic_snapshots(data)['dirty'] for s,data in packages.items()}
+    cases=0
+    for agent in packages:
+        for side in packages:
+            for at in (1,2):
+                reference=None
+                for fault in ERASE_FAULTS:
+                    r=run(packages,hashes,agent,workspace_snapshots=snapshots,
+                          erase_fault=(side,fault,at))
+                    e=r['synthetic_erase_replays'][side]
+                    require(r['simulation_complete'] is False
+                            and r['failure_stage']==dict(side=side,stage='erase')
+                            and side not in r['transfer_replays']
+                            and side not in r['simulated_readback_sides']
+                            and not r['simulated_commits']
+                            and r['ambiguous_mutation'] is True
+                            and r['requires_reconciliation'] is True
+                            and e['confirmed_erase_sectors']==at-1
+                            and e['attempted_erase_sectors']==at
+                            and e['ambiguous_sector_index']==at-1
+                            and e['prepared_sha256'] is None
+                            and r['automatic_retries']==0 and not r['resume_verified']
+                            and not r['flash_allowed'], 'Interrupted erase advanced transaction')
+                    if reference is None:
+                        reference=r
+                    else:
+                        require(r==reference,'Host inferred hidden erase outcome')
+                    cases+=1
+    return dict(cases_checked=cases,indistinguishable_host_outcomes=True,
+                synthetic_small_packages=True,flash_allowed=False)
