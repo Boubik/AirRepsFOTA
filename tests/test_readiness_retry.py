@@ -58,3 +58,41 @@ class ReadinessRetryTests(unittest.IsolatedAsyncioTestCase):
             await identities(c, .5)
         self.assertFalse(recoverable(error.exception))
         self.assertEqual(c.writes, [QUERIES[n] for n in ('build','identity','identity_partner')])
+
+    async def test_successful_reply_with_failed_cleanup_is_not_success(self):
+        from airreps.airreps_fota import session
+        from tests.test_v03 import FakeClient
+        c=FakeClient()
+        c.stop_notify=AsyncMock(side_effect=TimeoutError('cleanup'))
+        with self.assertRaisesRegex(ValueError,'notification cleanup failed') as error:
+            await session(c,('build',),.5)
+        self.assertFalse(recoverable(error.exception))
+
+    async def test_disconnect_during_cleanup_is_not_success(self):
+        from airreps.airreps_fota import session
+        from tests.test_v03 import FakeClient
+        c=FakeClient()
+        async def disconnect(_):
+            c.is_connected=False
+        c.stop_notify=disconnect
+        with self.assertRaisesRegex(ValueError,'disconnected during notification cleanup'):
+            await session(c,('build',),.5)
+
+    async def test_primary_error_survives_cleanup_failure(self):
+        from airreps.airreps_fota import session
+        from tests.test_v03 import FakeClient,frame
+        c=FakeClient({QUERIES['build']:frame(QUERIES['build'],b'wrong SDK')})
+        c.stop_notify=AsyncMock(side_effect=TimeoutError('cleanup'))
+        with self.assertRaisesRegex(RuntimeError,'Build reply failed'):
+            await session(c,('build',),.5)
+
+    async def test_partial_timeout_retains_error_and_records_cleanup_failure(self):
+        from airreps.airreps_fota import session
+        from tests.test_v03 import FakeClient
+        c=FakeClient()
+        del c.replies[QUERIES['sdk']]
+        c.stop_notify=AsyncMock(side_effect=TimeoutError('cleanup'))
+        r=await session(c,('build','sdk','partition'),.02)
+        self.assertIn('TimeoutError',r['sdk']['error'])
+        self.assertIn('cleanup failed',r['sdk']['error'])
+        self.assertNotIn('partition',r)
