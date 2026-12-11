@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.55.0
+
+- Trace actual BullSuper Queue.offer object registers and method bodies; add pinned nominal dual-stage transfer, filesystem, commit and reset queue reports, with background-mode branches and hypothetical physical-side labels.
+- Validate 15 method instruction digests and 61 exact Queue.offer call sites; compare legacy versus newer queue boundaries. Model 512 synthetic interruption prefixes without inferring live execution, retry, activation or recovery. Eight regression tests. No new live commands.
+
 ## 0.54.0
 
 - Add pinned BullSuper settings and filesystem research: constructor defaults, mode mapping, distinct Typical/SpecialUpgrade paths and direct partition-response callback. Compare retained S505 raw partition replies against the hypothetical SDK heuristic without inferring filesystem compatibility.
