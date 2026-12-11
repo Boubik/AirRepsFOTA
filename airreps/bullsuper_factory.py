@@ -34,7 +34,7 @@ CONTROLLERS={
     'AB1562':'AB1562FotaControl',
     'AB1562E':'AB1562FotaControl',
     'AB1568':'AB1568FotaControl',
-    'AB1565_DUAL':'AB1568FotaControl',
+    'AB1565_DUAL':'AB1568RelayFotaControl',
     'AB1568_DUAL':'AB1568RelayFotaControl',
 }
 
