@@ -43,10 +43,14 @@ def compare(before,after):
                       before_cycles=len(al['cycles']),
                       after_matches=sum(c['destination_pattern_matches'] for c in bl['cycles']),
                       after_cycles=len(bl['cycles']))
+    timing={name:dict(before=al['operation_timing'][name],after=bl['operation_timing'][name],
+                      median_delta_ms=round(bl['operation_timing'][name]['median_ms']-
+                                            al['operation_timing'][name]['median_ms'],2))
+            for name in al['operation_timing']}
     return dict(scope='offline_diagnostic_bundle_comparison',reference_digests_match=True,
                 agent_changed=al['agent_side']!=bl['agent_side'],
                 per_side_observed_changes=changes,battery_route_observations=battery,
-                destination_pattern_observations=destinations,
+                destination_pattern_observations=destinations,operation_timing_comparison=timing,
                 physical_battery_mapping_verified=False,chronology_verified=False,
                 actual_device_state_verified=False,recovery_verified=False,flash_allowed=False)
 
