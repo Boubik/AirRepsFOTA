@@ -12,6 +12,7 @@ COMMANDS = {
     'identity': ('sector_backup', 'Create the initial identity-sector backup'),
     'backup': ('guarded_backup', 'Resume verified target-section backup'),
     'benchmark': ('read_benchmark', 'Measure read throughput against existing backup'),
+    'classic-probe': ('classic_probe', 'Experimental read-only Classic RFCOMM diagnostics'),
     'probe': ('airreps_fota', 'Read both earbud identities and firmware versions'),
     'battery': ('telemetry', 'Experimental battery query'),
     'diagnostic-bundle': ('diagnostic_bundle', 'Capture a private single-session diagnostic bundle'),
