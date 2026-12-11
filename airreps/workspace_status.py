@@ -3,6 +3,7 @@
 No erase, program, state change, lock, transaction or commit operations.
 """
 import asyncio
+from airreps.outbound_policy import send_readonly
 import struct
 from airreps.airreps_fota import SERVICE, RX, TX, RaceFrames, require
 
@@ -91,7 +92,7 @@ async def read_status(client, timeout, records, *, partner=False):
     await asyncio.wait_for(client.start_notify(rx,notify),timeout)
     try:
         require(client.is_connected,'Disconnected before workspace status')
-        await asyncio.wait_for(client.write_gatt_char(tx,command,response=True),timeout)
+        await asyncio.wait_for(send_readonly(client, tx, command),timeout)
         result=await asyncio.wait_for(receive(),timeout)
     finally:
         if client.is_connected:
