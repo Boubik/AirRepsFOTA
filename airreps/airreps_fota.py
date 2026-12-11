@@ -2,6 +2,7 @@
 """Read-only Airoha FOTA inspector and diagnostic BLE probe. No flash support."""
 import argparse
 import asyncio
+from airreps.outbound_policy import send_readonly
 from contextlib import suppress
 import hashlib
 import json
@@ -262,7 +263,7 @@ async def session(client, names, reply_timeout):
             command=QUERIES[name] # fixed read-only allowlist, no arbitrary packets
             if not client.is_connected: raise ConnectionError(f'Disconnected before diagnostic {name}')
             log.info('Sending %s diagnostic query: %s',name,command.hex())
-            await asyncio.wait_for(client.write_gatt_char(tx,command,response=True),timeout=reply_timeout)
+            await asyncio.wait_for(send_readonly(client, tx, command),timeout=reply_timeout)
             async def receive():
                 while True:
                     frame=await queue.get()
