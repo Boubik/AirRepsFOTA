@@ -101,3 +101,35 @@ class VirtualJournalTests(unittest.TestCase):
         self.assertEqual(r['state'],'interrupted_between_exchanges')
         self.assertTrue(r['manual_review_required'])
         self.assertFalse(r['resume_allowed'])
+
+    def test_lab_cli_retains_and_inspects_journals(self):
+        import io
+        from contextlib import redirect_stdout,redirect_stderr
+        from airreps.ex1562_lab import main
+        root=self.path.parent/'retained'
+        with patch('sys.argv',['ex1562-lab','--self-test','--journal-dir',str(root)]),redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(),0)
+        result=json.loads(out.getvalue())
+        self.assertEqual(result['virtual_journal_matrix']['crash_cases'],108)
+        self.assertEqual(result['virtual_recovery_matrix']['cases'],30)
+        self.assertEqual({p.name for p in root.iterdir()},{'agent-left.jsonl','agent-right.jsonl'})
+        head=result['retained_virtual_nominal_runs'][0]['retained_journal']['retained_head_sha256']
+        with patch('sys.argv',['ex1562-lab','--inspect-journal',str(root/'agent-left.jsonl'),
+                              '--expected-head',head]),redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(),0)
+        self.assertTrue(json.loads(out.getvalue())['external_head_matches'])
+        with patch('sys.argv',['ex1562-lab','--self-test','--journal-dir',str(root)]),redirect_stderr(io.StringIO()):
+            self.assertEqual(main(),1)
+
+    def test_lab_inspection_of_incomplete_journal_signals_failure(self):
+        import io
+        from contextlib import redirect_stdout
+        from airreps.ex1562_lab import main
+        with self.assertRaises(SimulatedCrash):
+            run(PACKAGES,HASHES,DIRTY,'left',commit=True,journal_path=self.path,
+                crash_at=17,crash_point='after_apply')
+        with patch('sys.argv',['ex1562-lab','--inspect-journal',str(self.path)]),redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(),1)
+        r=json.loads(out.getvalue())
+        self.assertTrue(r['manual_review_required'])
+        self.assertFalse(r['resume_allowed'])
