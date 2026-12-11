@@ -10,6 +10,7 @@ import struct
 from airreps.airreps_fota import require
 from airreps.fota_codec import PAGE, BLANK, encode_page, decode_page, padded_package
 from airreps.workspace_status import START, SECTOR
+from airreps import modern_response
 
 RELAY_ACK = bytes.fromhex('055b0300010d00')
 FAULTS = ('lost_before_apply','lost_after_apply','wrong_address','duplicate_reply',
@@ -105,6 +106,7 @@ def replay(package, *, partner=False, fault=None, fault_at=None, prepared_worksp
         ack_bytes+=sum(map(len,responses))
         try:
             confirmation(responses,address,partner=partner)
+            modern_response.confirm(responses,'program',partner=partner,address=address)
         except ValueError as exc:
             return result(str(exc),True)
         confirmed+=1
