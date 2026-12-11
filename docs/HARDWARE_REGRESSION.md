@@ -81,3 +81,15 @@ identity hashes and private metadata unless specifically necessary. Preserve
 the originals locally for offline preflight. A successful run establishes
 observations only; no update, recovery, physical power readiness or future
 link stability is verified.
+
+
+## Consolidated option (0.44.0 and newer)
+
+After the baseline `backup --check-only` succeeds, the separate probe/info/link commands above can be replaced by a single guarded session:
+
+```sh
+python -m airreps diagnostic-bundle diagnostics-044 --address YOUR_DEVICE_ID --cycles 3
+python -m airreps diagnostic-inspect diagnostics-044
+```
+
+Use a new destination each time; use the same existing reference and backup paths. The resulting `probe.json` and `info.json` can be used with combined-preflight. Stop on an incomplete bundle and preserve it locally. Optional workspace experiments remain explicitly opt-in; do not enable them for the first baseline. Compare two successful captures with `python -m airreps diagnostic-compare diagnostics-044 diagnostics-045` (the names are examples, not mandatory versions). Raw reports contain private identity fields. Do not upload them unredacted. No firmware writes or recovery are authorized.
