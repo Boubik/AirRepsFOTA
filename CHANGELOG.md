@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.62.0
+
+- Trace AB1562 stage serialization in the supplied BullSuper primary DEX: FotaStage.getData and the inner relay constructor use RacePacket.getRaw, not the alternate shared FOTA-mode serializer. Pin nine additional framing/scheduler methods (95 total). Add APK-only verification mode to ex1562-lab without private firmware inputs.
+- Make probe exit nonzero for incomplete collections while preserving partial JSON evidence and explicit probe_complete status. Six new regression tests. No write, reset or restore commands added.
+
 ## 0.61.0
 
 - Verify the BullSuper CRC8 tables and one-shot algorithm against the legacy codec (261 vectors); pin nine additional CRC/commit/reset/callback method bodies, for 86 integrated source pins. Record special commit statuses, battery-low branch and callback limitations. No new outbound frames.
