@@ -62,3 +62,12 @@ Do not add further research commands solely to increase coverage counts. Priorit
 - [x] Integrate the virtual fault matrix into ex1562-lab self-test and nominal file-backed qualification.
 - [ ] Add durable transaction evidence and simulate post-event recovery/reconciliation without inventing a reset response or hardware restore path.
 - [ ] Verify exact private APK/package/archive inputs and actual read-only hardware diagnostics; independent recovery and real update compatibility remain open. No live mutation route is enabled.
+
+
+## Durable test transaction and abstract recovery (0.66.0)
+
+- [x] Add write-ahead virtual exchange journal with durable begin/confirmation records, bounded inspection and optional external head validation.
+- [x] Model crashes before apply, after apply and after confirmation (108 cases); reject incomplete or ambiguous outcomes rather than retrying.
+- [x] Model separate installed images and abstract boot/restore (30 cases), explicitly assuming independent restoration. No actual reset response or hardware restore implementation.
+- [ ] Final offline integration and audit: run the complete existing laboratory, verify boundary/qualification behavior, audit live command restrictions, prepare the read-only hardware checklist and candidate test instructions.
+- [ ] Real hardware qualification: exact private input run, read-only S505 regression and independent recovery evidence. Actual updater remains unqualified; do not enable mutations on the basis of synthetic results.
