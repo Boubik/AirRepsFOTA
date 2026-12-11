@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.38.0
+
+- Add an offline sector-erasure interruption model for loss before/during/after simulated erasure and readback mismatch. Preserve confirmed sector indices, withhold uncertain bytes, and terminate before programming the affected side.
+- Exercise 32 integrated erase fault scenarios and seven regression tests; expose matrix in fota-plan. No live erasure, retry, resume or recovery.
+
 ## 0.37.0
 
 - Integrate offline workspace comparison and modeled erasure with page replay and transaction confirmation. Preserve exactly matching sectors; require full padded-image readback even with zero page transfers. Unknown synthetic snapshots terminate before that side is programmed.
