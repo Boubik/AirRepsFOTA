@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.47.0
+
+- Add opt-in APK method inventory for relevant marker classes: encoded method definitions, signatures, access flags, instruction digests and symbolic invoke references. Walk standard Dalvik instruction boundaries and skip bounded switch/array payloads; reject unknown opcodes and malformed bounds. Dynamic invoke-custom sites remain unresolved.
+- Add apk-compare --methods for added, removed and changed method inventories, explicitly not semantic equivalence. Bound method, instruction, reference and signature budgets. Six regression tests use synthetic DEX tables; real APK verification pending. No new live commands.
+
 ## 0.46.0
 
 - Add conservative single-outstanding diagnostic correlation to race-capture, checking exact known request and response profiles and layered relay/battery acknowledgements. Report missing, overlapping and unmatched frames without claiming authenticated pairing or update success.
