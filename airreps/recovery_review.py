@@ -84,6 +84,8 @@ def review(baseline,first,second,*,expected_version=None):
         classification='observations_changed'
     elif len(versions)!=1:
         classification='mixed_version_labels'
+    elif not all(v['partition_layout_matches_baseline'] for v in result.values()):
+        classification='partition_layout_changed'
     elif versions=={'31.6.505.23'}:
         classification='both_original_version_labels_observed'
     elif expected_version is not None and versions=={expected_version}:
