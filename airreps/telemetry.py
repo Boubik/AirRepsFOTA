@@ -2,6 +2,7 @@
 """Experimental battery query; role 0 on direct and relayed targets; no update or configuration commands."""
 import argparse
 import asyncio
+from airreps.outbound_policy import send_readonly
 import json
 import logging
 import sys
@@ -78,7 +79,7 @@ async def read_battery(client, timeout, *, partner=False):
     await asyncio.wait_for(client.start_notify(rx, notify), timeout)
     try:
         if not client.is_connected: raise ConnectionError('Disconnected before battery query')
-        await asyncio.wait_for(client.write_gatt_char(tx, PARTNER_REQUEST if partner else REQUEST, response=True), timeout)
+        await asyncio.wait_for(send_readonly(client, tx, PARTNER_REQUEST if partner else REQUEST), timeout)
         return await asyncio.wait_for(receive(), timeout)
     finally:
         if client.is_connected:
