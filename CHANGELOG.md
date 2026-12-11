@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.68.1
+
+- Extend offline `update-trace` with optional `--left`, `--right`, `--agent-side` candidate payload comparison. Hash each decoded program page and compare address and digest against pinned .153 package bytes. Count distinct/missing nonblank pages, duplicates, mismatches and matching zero-status fixture replies separately. Explicit assumed Agent routing; no device readback or write authorization. Two additional regression tests.
+- Operator's real 0.68.0 workspace review passed: both original archives match, map/checkpoint consistent, 340 historically erased nonmatching package sectors and 5,412 nonblank pages per side; 103 sectors beyond padded package. Actual capture and independent recovery still missing.
+
 ## 0.68.0
 
 - Add `workspace-review`: offline cross-check of complete historical digest JSON and persisted observations against two byte-identical .153 target-section archives and pinned candidate packages. Derive per-window target SHA-256 using explicit FF-tail comparison, historical sector classification and conditional page estimates without authorizing live skip or program. Handle overlapping final window conservatively.
