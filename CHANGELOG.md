@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.58.0
+
+- Extend the integrated Ex1562 laboratory with 11 pinned BullSuper diagnostic constructor/relay/integrity methods and a static cross-check of four existing read-only command profiles. This corroborates IDs and payload field layouts, not the complete modern wire or response protocol.
+- Fail closed when BLE notification cleanup fails or disconnects after a successful diagnostic; retain prior errors and revoke same-link retry permission. Five additional regression tests. No new live commands or write authorization.
+
 ## 0.57.0
 
 - Add ex1562-lab, combining pinned BullSuper nominal transfer queues with the existing explicitly legacy synthetic workspace comparison, erase and page-replay model. Check exact candidate packages and original target-section archive before file-backed laboratory runs; validate the union of 49 method pins and 61 offer sites.
