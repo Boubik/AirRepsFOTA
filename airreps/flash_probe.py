@@ -126,7 +126,7 @@ async def probe(address, timeout, attempts, *, verifier=verify, stop=None):
         except Exception as exc:
             if entered or attempt + 1 == attempts:
                 raise
-            logging.warning('Connection attempt failed: %s', type(exc).__name__)
+            logging.warning('Connection attempt failed before queries: %s; next attempt uses alternate discovery mode in 2s. Keep case open.', type(exc).__name__)
             if stop is None:
                 await asyncio.sleep(2)
             else:
