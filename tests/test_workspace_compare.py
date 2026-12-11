@@ -1,6 +1,7 @@
 import hashlib
 import os
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 import struct
 import unittest
 
@@ -65,9 +66,8 @@ class WorkspaceCompareTests(unittest.TestCase):
         validate_range(START,LENGTH)
 
     def test_real_packages_if_available(self):
-        root=Path(os.environ.get('FOTA_FIXTURES','fixtures'))
         for side in ('left','right'):
-            p=next(root.rglob('*153_'+side+'_FotaPackage.bin'),None)
+            p=firmware_fixture('153',side)
             if p is None: self.skipTest('Private firmware fixtures unavailable')
             r=scenarios(p.read_bytes())
             self.assertEqual(r['erased']['modeled_program_pages'],5412)
