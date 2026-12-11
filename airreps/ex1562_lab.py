@@ -178,10 +178,17 @@ def exercise():
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--self-test',action='store_true',help='Run synthetic matrix without any input files')
     for name in ('apk','archive','left','right'):
-        p.add_argument(name,type=Path)
+        p.add_argument(name,type=Path,nargs='?')
     a=p.parse_args()
     try:
+        paths=(a.apk,a.archive,a.left,a.right)
+        if a.self_test:
+            require(all(x is None for x in paths),'Self-test accepts no files')
+            print(json.dumps(exercise(),indent=2))
+            return 0
+        require(all(x is not None for x in paths),'Provide APK, original archive and both firmware files')
         evidence=factory.source_check(a.apk,pins=merged_pins(),offer_sites=queues.OFFER_SITES)
         checked=check(a.left,a.right)
         require(checked['target']=='V310.6.505.153','Only .153 has the existing target backup coverage')
