@@ -219,6 +219,46 @@ def inspect(path,*,expected_head=None):
                 retained_head_sha256=head,records_verified=i+1,
                 external_head_matches=True if expected_head is not None else None,
                 host_outcome_ambiguous=pending is not None,
-                manual_review_required=state!='complete',automatic_retries=0,resume_allowed=False,
+                commit_requested=h['commit_requested'],filesystem_blocks_commit=h['commit_requested'] and h['needs_filesystem'],
+                manual_review_required=state!='complete' or (h['commit_requested'] and h['needs_filesystem']),
+                automatic_retries=0,resume_allowed=False,
                 plan_source_authenticated=False,actual_device_verified=False,
                 activation_verified=False,recovery_verified=False,flash_allowed=False)
+
+
+def exercise(run):
+    """Check retained evidence at every virtual exchange interruption boundary."""
+    from tempfile import TemporaryDirectory
+    from airreps.virtual_update import SimulatedCrash,CRASH_POINTS
+    packages={'left':b'L'*PAGE,'right':b'R'*PAGE}
+    hashes={s:sha(v) for s,v in packages.items()}
+    snapshots={s:bytes(SECTOR) for s in SIDES}
+    count=ambiguous=confirmed_boundary=0
+    with TemporaryDirectory() as tmp:
+        root=Path(tmp)
+        for agent in SIDES:
+            n=len(plan(packages,snapshots,agent,False,True,False))
+            for i in range(1,n+1):
+                reports=[]
+                for point in CRASH_POINTS:
+                    p=root/f'{agent}-{i}-{point}.jsonl'
+                    try:
+                        run(packages,hashes,snapshots,agent,commit=True,journal_path=p,
+                            crash_at=i,crash_point=point)
+                    except SimulatedCrash:
+                        pass
+                    else:
+                        raise ValueError('Virtual crash did not interrupt')
+                    report=inspect(p)
+                    require(report['confirmed_exchanges']==i-(point!='after_confirm')
+                            and report['host_outcome_ambiguous']==(point!='after_confirm')
+                            and report['manual_review_required'] and not report['resume_allowed']
+                            and not report['flash_allowed'],'Virtual interruption evidence mismatch')
+                    reports.append(report)
+                    ambiguous+=report['host_outcome_ambiguous']
+                    confirmed_boundary+=point=='after_confirm'
+                    count+=1
+                require(reports[0]==reports[1],'Loss before and after apply must be indistinguishable')
+    return dict(crash_cases=count,ambiguous_pending_cases=ambiguous,
+                confirmed_boundary_cases=confirmed_boundary,automatic_retries=0,
+                actual_device_verified=False,flash_allowed=False)
