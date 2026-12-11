@@ -137,6 +137,7 @@ async def collect(client, timeout, refs, report, *, initial=None, workspace=Fals
         report['phase'] = 'workspace_hash_calibration'
         report['workspace_hash'] = await sample_hash(client,timeout,refs,initial,report['sides'],hash_root)
     report['phase'] = 'final_binding'
+    logging.info('Final identity verification on both earbuds; finishing report')
     require(await bind(client, timeout, refs, expected=initial) == initial,
             'Identity changed during FOTA information collection')
     report['battery']['route_binding_verified'] = True
@@ -144,6 +145,7 @@ async def collect(client, timeout, refs, report, *, initial=None, workspace=Fals
         report['workspace_hash']['route_binding_verified'] = True
     report.update(information_complete=True, reference_binding_verified=True, phase='complete',
                   reference_identity_sha256=dict(refs))
+    logging.info('FOTA information complete; all requested observations and final binding verified')
     return report
 
 
@@ -186,7 +188,7 @@ def main():
     p.add_argument('--verbose',action='store_true',help='Show detailed BLE and raw packet diagnostics')
     a = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
-    logging.getLogger('airreps').setLevel(logging.DEBUG if a.verbose else logging.INFO)
+    logging.getLogger('airreps').setLevel(logging.DEBUG if a.verbose else logging.WARNING)
     report = new_report()
     status = 0
     try:
