@@ -13,7 +13,7 @@ from airreps.fota_codec import roundtrip
 from airreps.fota_replay import replay
 from airreps.workspace_compare import scenarios as workspace_scenarios, synthetic_snapshots
 from airreps.transaction_guard import exercise
-from airreps.integrated_replay import run as integrated_run, validate_faults, validate_control_faults
+from airreps.integrated_replay import run as integrated_run, validate_faults, validate_control_faults, validate_erase_faults
 
 APK_SHA256 = '33c30b01384b1c7c9e0de8022dd1de6af58a2da453eb9704058c0b7b6455209b'
 SIDES=('left','right')
@@ -157,6 +157,7 @@ def build(archive,left,right):
                 physical_packages=details,scenarios=scenarios,
                 integrated_fault_matrix=validate_faults(),
                 integrated_control_fault_matrix=validate_control_faults(),
+                integrated_erase_fault_matrix=validate_erase_faults(),
                 target_coverage_complete=True,actual_workspace_contents_verified=False,
                 upgrade_path_verified=False,transaction_verified=False,recovery_verified=False,
                 flash_allowed=False,
