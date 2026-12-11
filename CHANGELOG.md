@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.49.0
+
+- Add explicit opt-in Classic RFCOMM read-only diagnostic probe for macOS/Linux, with optional IOBluetooth backend, existing outbound policy, strict known TWS profiles and fragmented replies. No automatic fallback, memory access or update commands. Channel must be selected explicitly; S505 Classic support is unverified.
+- Add offline transport-compare to re-decode complete BLE and Classic observations by reported physical side, without claiming identical device identity or transport equivalence. Eight regression tests use previously captured BLE responses and mock streams.
+
 ## 0.48.0
 
 - Add opt-in Dalvik normal-flow analysis, signed conditional/goto offsets, packed/sparse switch and array payload validation, instruction-boundary reachability and catalog-matching integer literal candidates. No exception edges, dataflow or command-use inference.
