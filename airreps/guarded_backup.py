@@ -180,8 +180,7 @@ def main():
     p.add_argument('--batch-blocks',type=int,choices=(1,2,4),default=None,help='Default 4 contiguous blocks in fast mode; 1 for per-block identity checks')
     p.add_argument('--audio-keepalive',action='store_true',help='macOS only: experimental quiet audio stream to current default output')
     p.add_argument('--verbose',action='store_true')
-    a=p.parse_args(); logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
-    if not a.verbose: logging.getLogger('airreps').setLevel(logging.WARNING)
+    a=p.parse_args(); logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format='%(asctime)s %(levelname)s %(message)s', datefmt='%H:%M:%S')
     try:
         require(1<=a.limit_blocks<=(len(TARGET_BLOCKS) if a.target_sections else 16) and 0<a.timeout<=120 and 0<=a.reconnects<=10 and 1<=a.connect_attempts<=5,'Invalid limits')
         require((a.reference/'manifest.json').is_file(), 'Missing identity reference; run python -m airreps identity first')
