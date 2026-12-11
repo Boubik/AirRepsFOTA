@@ -12,7 +12,7 @@
 ## Next
 
 - [x] Complete .153 target-section backup on the tested pair.
-- [ ] Run independent candidate audit and private export.
+- [x] Run independent candidate audit and private export (observed for .153).
 - [x] Implement bounded multi-page benchmark and adaptive BLE connection timeout.
 - [x] Verify early-exit scan and larger read sizes on the identity sector of both earbuds.
 - [x] Implement default 4 KiB backup reads with per-session cross-check and 256-byte opt-out.
@@ -26,7 +26,13 @@
 - [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
 - [ ] Corroborate TWS FOTA transaction semantics and upgrade path (see [research ledger](FOTA_RESEARCH.md)).
 - [ ] Establish a real recovery mechanism.
-- [ ] Build an offline simulator based on verified protocol evidence.
+- [x] Build an offline legacy SDK simulator (synthetic; live applicability unverified).
+- [x] Add synthetic transaction journals, reconciliation and read-only outbound policy.
+- [x] Add diagnostic bundles, combined preflight and offline capture analysis.
+- [x] Add explicit-handle HCI UART import and diagnostic profile correlation.
+- [x] Add static APK inventory and class comparison.
+- [ ] Validate modern SDK method behavior and a real matching TWS update trace.
+- [ ] Hardware regression of post-backup diagnostics and experimental workspace queries.
 - [ ] Review power, transport, integrity and rollback gates before enabling any write operation.
 
 No flash update is enabled. A complete target-section backup is not a restorable full image.
