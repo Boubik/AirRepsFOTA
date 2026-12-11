@@ -281,17 +281,28 @@ async def session(client, names, reply_timeout):
                     results[name]['relay_rejected_ff'] = True
                 break  # no more commands after an ambiguous response
     finally:
+        # Never replace an exception already propagating (including cancellation).
+        propagating = sys.exc_info()[0] is not None
+        cleanup_error = None
         if client.is_connected:
             try:
                 await asyncio.wait_for(client.stop_notify(rx), timeout=5)
             except Exception:
-                # Do not reuse a notification subscription after a failed cleanup.
-                # In particular, remove the exact-NACK retry permission while
-                # retaining the original protocol error and all other results.
-                for result in results.values():
-                    if result.pop('relay_rejected_ff', False):
-                        result['error'] += '; notification cleanup failed; stop'
-                log.warning('Diagnostic notification cleanup failed')
+                cleanup_error = 'notification cleanup failed; stop'
+            if cleanup_error is None and not client.is_connected:
+                cleanup_error = 'disconnected during notification cleanup; stop'
+        else:
+            cleanup_error = 'disconnected before notification cleanup; stop'
+        if cleanup_error is not None:
+            errors = [result for result in results.values() if 'error' in result]
+            for result in errors:
+                result.pop('relay_rejected_ff', None)
+                result['error'] += '; ' + cleanup_error
+            log.warning('Diagnostic %s',cleanup_error)
+            if not propagating and not errors:
+                # A successful-looking result must not permit reuse of this link.
+                # ValueError is deliberately non-recoverable in guarded_backup.
+                raise ValueError(cleanup_error)
     return results
 
 
