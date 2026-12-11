@@ -14,6 +14,7 @@ from airreps.fota_replay import replay
 from airreps.workspace_compare import scenarios as workspace_scenarios, synthetic_snapshots
 from airreps.transaction_guard import exercise
 from airreps.reconciliation import exercise as exercise_reconciliation
+from airreps.transaction_journal import inspect as inspect_journal
 from airreps.integrated_replay import run as integrated_run, validate_faults, validate_control_faults, validate_erase_faults
 
 APK_SHA256 = '33c30b01384b1c7c9e0de8022dd1de6af58a2da453eb9704058c0b7b6455209b'
@@ -134,6 +135,14 @@ def build(archive,left,right,*,journal_dir=None):
                 combined['simulated_readback_sides']==['left','right'] and
                 combined['simulated_commits']==ok['simulated_commits'] and
                 combined['flash_allowed'] is False, 'Integrated offline replay failed')
+        journal_report=None
+        if journal_dir is not None:
+            journal_report=inspect_journal(journal_dir/(agent+'-agent.jsonl'))
+            require(journal_report['journal_state']=='complete' and
+                    journal_report['package_sha256']==checked['package_sha256'] and
+                    journal_report['stages_confirmed']==combined['stages_confirmed'] and
+                    journal_report['simulated_commits']==combined['simulated_commits'] and
+                    journal_report['flash_allowed'] is False, 'Offline journal readback mismatch')
         # Exercise a nontrivial mixed workspace with the actual input packages.
         # All snapshots are generated locally, never measured from earbuds.
         mixed_names={agent:'matching_prefix',next(s for s in SIDES if s!=agent):'dirty'}
@@ -152,6 +161,7 @@ def build(archive,left,right,*,journal_dir=None):
         scenarios.append(dict(agent=agent,stages=steps,success=ok,
                               offline_transaction_events=exercise(steps,checked['package_sha256']),
                               integrated_replay=combined,
+                              retained_journal_inspection=journal_report,
                               mixed_synthetic_workspace=dict(states=mixed_names,replay=mixed),
                               failure_boundaries_checked=len(failures),
                               ambiguous_commit_boundaries=sum(r['ambiguous_commit'] for r in failures)))
