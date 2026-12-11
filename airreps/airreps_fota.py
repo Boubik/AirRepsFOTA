@@ -262,6 +262,9 @@ async def session(client, names, reply_timeout):
                 queue.put_nowait(frame)
         except (ValueError,asyncio.QueueFull) as exc:
             receive_fault=ValueError('Invalid or overflowing diagnostic receive stream: '+str(exc))
+            # Wake a receiver blocked on an empty queue without waiting for its deadline.
+            if queue.empty():
+                queue.put_nowait(None)
     def background_battery(frame):
         # The retained diagnostic replay includes this exact unsolicited
         # role-0 notification profile. Never discard arbitrary other frames.
@@ -283,8 +286,9 @@ async def session(client, names, reply_timeout):
             log.info('Sending %s diagnostic query: %s',name,command.hex())
             try:
                 check_boundary()
-                await asyncio.wait_for(send_readonly(client, tx, command),timeout=reply_timeout)
-                async def receive():
+                async def exchange():
+                    # One shared write-and-receive budget, rather than two sequential timeouts.
+                    await send_readonly(client, tx, command)
                     relay_ack=False
                     while True:
                         if receive_fault is not None:
@@ -304,7 +308,7 @@ async def session(client, names, reply_timeout):
                         result=decode_query(name,frame)
                         check_boundary()
                         return result
-                results[name]=await asyncio.wait_for(receive(),timeout=reply_timeout)
+                results[name]=await asyncio.wait_for(exchange(),timeout=reply_timeout)
                 if name=='identity_partner':
                     require(results['identity']['side'] != results[name]['side'],'Agent and partner report same side')
             except (TimeoutError,ValueError) as exc:
@@ -333,6 +337,13 @@ async def session(client, names, reply_timeout):
                 cleanup_error = 'disconnected during notification cleanup; stop'
         else:
             cleanup_error = 'disconnected before notification cleanup; stop'
+        if cleanup_error is None and not propagating:
+            errors = [result for result in results.values() if 'error' in result]
+            if not errors or any(result.get('relay_rejected_ff') is True for result in errors):
+                try:
+                    check_boundary()
+                except ValueError as exc:
+                    cleanup_error = 'ambiguous receive stream during notification cleanup: '+str(exc)
         if cleanup_error is not None:
             errors = [result for result in results.values() if 'error' in result]
             for result in errors:
