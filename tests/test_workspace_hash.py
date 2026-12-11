@@ -148,3 +148,66 @@ class HashTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ValueError):
                     await sample(None,1,refs,initial,sides,tmp,length=LARGE_SAMPLE)
                 h.assert_not_awaited()
+
+    async def test_wide_calibration_uses_existing_storage_limits(self):
+        from airreps.workspace_hash import WIDE_SAMPLE
+        from airreps.range_backup import save_block
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        initial=(('right','left'),('31.6.505.23',)*2)
+        sides={s:{'candidate_partitions':RECORDS} for s in initial[0]}
+        refs={'left':'l','right':'r'}
+        data=b''.join(bytes([i])*SECTOR for i in range(16))
+        expected=hashlib.sha256(data).hexdigest()
+        blank=hashlib.sha256(b'\xff'*WIDE_SAMPLE).hexdigest()
+        pieces=[data[i:i+16384] for i in range(0,len(data),16384)]
+        with TemporaryDirectory() as tmp:
+            for i in range(16):
+                block=data[i*SECTOR:(i+1)*SECTOR]
+                save_block(Path(tmp),CALIBRATION+i*SECTOR,refs,{s:block for s in sides},extended=True)
+            with patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)) as binding, patch('airreps.workspace_hash.read_pass',new=AsyncMock(side_effect=pieces*2)) as read, patch('airreps.workspace_hash.read_hash',new=AsyncMock(side_effect=[expected,blank,blank]*2)) as h:
+                result=await sample(None,1,refs,initial,sides,tmp,length=WIDE_SAMPLE)
+                self.assertEqual(h.await_count,6)
+                self.assertEqual(binding.await_count,16)
+                self.assertEqual(read.await_count,8)
+                self.assertTrue(all(len(x.kwargs['addresses'])==64 for x in read.await_args_list))
+                self.assertEqual([x.kwargs['addresses'][0] for x in read.await_args_list],
+                                 list(range(CALIBRATION,CALIBRATION+WIDE_SAMPLE,16384))*2)
+                self.assertTrue(all(x['sampled_length']==WIDE_SAMPLE and x['matches_erased_digest'] for x in result['sides'].values()))
+
+    async def test_workspace_map_coverage_and_gate(self):
+        from airreps.workspace_hash import WIDE_SAMPLE,WINDOWS,LENGTH,scan_workspace
+        from airreps.outbound_policy import validate
+        self.assertEqual(len(WINDOWS),28)
+        self.assertEqual(WINDOWS[0],START)
+        self.assertEqual(WINDOWS[-1]+WIDE_SAMPLE,START+LENGTH)
+        self.assertTrue(all(0<b-a<=WIDE_SAMPLE for a,b in zip(WINDOWS,WINDOWS[1:])))
+        blank=hashlib.sha256(b'\xff'*WIDE_SAMPLE).hexdigest()
+        initial=(('right','left'),('31.6.505.23',)*2)
+        sides={s:{'candidate_partitions':RECORDS} for s in initial[0]}
+        calibration=dict(calibration_verified=True,sides={
+            s:dict(role='partner' if i else 'agent',sampled_length=WIDE_SAMPLE,
+                   sampled_address=hex(START),workspace_sha256=blank,
+                   calibration_matches_checkpoint_and_live_read=True,repeat_matches=True)
+            for i,s in enumerate(initial[0])})
+        for partner in (False,True):
+            for address in WINDOWS:
+                self.assertEqual(validate(request(RECORDS,address,partner=partner,length=WIDE_SAMPLE)),'workspace_hash')
+        with patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)) as binding, patch('airreps.workspace_hash.read_hash',new=AsyncMock(return_value=blank)) as h:
+            with self.assertRaises(ValueError):
+                await scan_workspace(None,1,{},initial,sides,{})
+            h.assert_not_awaited()
+            result=await scan_workspace(None,1,{},initial,sides,calibration)
+            self.assertEqual(h.await_count,108)
+            self.assertEqual(binding.await_count,162)
+            self.assertEqual(result['covered_bytes_per_side'],LENGTH)
+            self.assertTrue(result['digest_coverage_complete'])
+            self.assertTrue(result['all_windows_match_erased_digest'])
+            self.assertFalse(result['route_binding_verified'])
+            self.assertFalse(result['workspace_independent_readback_verified'])
+            self.assertFalse(result['flash_allowed'])
+            h.reset_mock()
+            h.side_effect=[blank,'0'*64]
+            with self.assertRaisesRegex(ValueError,'samples differ'):
+                await scan_workspace(None,1,{},initial,sides,calibration)
+            self.assertEqual(h.await_count,2)
