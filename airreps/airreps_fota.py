@@ -357,6 +357,11 @@ async def session(client, names, reply_timeout):
     return results
 
 
+def complete_probe(queries, names):
+    return (isinstance(queries,dict) and set(queries)==set(names) and
+            all(isinstance(value,dict) and 'error' not in value for value in queries.values()))
+
+
 async def probe(address, scan_timeout=5, connect_timeout=30, reply_timeout=20, attempts=3, inventory=False, tws=False):
     from bleak import BleakClient, BleakScanner
     log=logging.getLogger('airreps')
@@ -376,8 +381,9 @@ async def probe(address, scan_timeout=5, connect_timeout=30, reply_timeout=20, a
                 connected=True
                 log.info('GATT ready')
                 stage='diagnostic queries'
-                result=await session(client,TWS_SEQUENCE if tws else ('build','sdk','partition') if inventory else ('build',),reply_timeout)
-            return dict(queries=result,flash_allowed=False,physical_roles_verified=False,reported_sides_distinct=bool('identity' in result and 'identity_partner' in result and result['identity'].get('side') and result['identity_partner'].get('side') and result['identity']['side']!=result['identity_partner']['side']))
+                names=TWS_SEQUENCE if tws else ('build','sdk','partition') if inventory else ('build',)
+                result=await session(client,names,reply_timeout)
+            return dict(queries=result,probe_complete=complete_probe(result,names),flash_allowed=False,physical_roles_verified=False,reported_sides_distinct=bool('identity' in result and 'identity_partner' in result and result['identity'].get('side') and result['identity_partner'].get('side') and result['identity']['side']!=result['identity_partner']['side']))
         except Exception as exc:
             log.warning('%s failed: %s: %s',stage,type(exc).__name__,exc)
             if connected or attempt+1==attempts:
@@ -412,6 +418,9 @@ def main():
             require(1<=a.attempts<=5,'Attempts must be 1..5')
             r=asyncio.run(probe(a.address,a.scan_timeout,a.connect_timeout,a.reply_timeout,a.attempts,a.inventory,a.tws))
         print(json.dumps(r,indent=2))
+        if a.cmd=='probe' and r.get('probe_complete') is not True:
+            print('ERROR: Incomplete diagnostic probe; retain the report and stop',file=sys.stderr)
+            return 1
     except (ValueError,OSError,ImportError,lzma.LZMAError,RuntimeError) as e:
         print(f'ERROR: {type(e).__name__}: {e}',file=sys.stderr); return 1
     return 0
