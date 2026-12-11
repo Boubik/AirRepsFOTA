@@ -75,7 +75,7 @@ class Ex1562LabTests(unittest.TestCase):
                                          flash_allowed=False))
 
     def test_union_pins(self):
-        self.assertEqual(len(merged_pins()),86)
+        self.assertEqual(len(merged_pins()),95)
         with patch('airreps.ex1562_lab.settings.PINS',
                    {next(iter(merged_pins())):'0'*64}):
             with self.assertRaisesRegex(ValueError,'Conflicting'):
@@ -125,3 +125,46 @@ class Ex1562LabTests(unittest.TestCase):
                 'airreps.ex1562_lab.factory.source_check') as verify:
             self.assertEqual(main(),0)
             verify.assert_not_called()
+
+    def test_source_only_uses_full_pin_union_no_firmware(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from pathlib import Path
+        from airreps.bullsuper_queue import OFFER_SITES
+        with patch('sys.argv',['ex1562-lab','--source-only','BullSuper.apk']), \
+             patch('airreps.ex1562_lab.factory.source_check',return_value={'matched_method_bodies':95}) as source, \
+             patch('airreps.ex1562_lab.check') as fw, \
+             patch('airreps.ex1562_lab.load_original') as archive, \
+             redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(),0)
+        source.assert_called_once_with(Path('BullSuper.apk'),pins=merged_pins(),offer_sites=OFFER_SITES)
+        fw.assert_not_called()
+        archive.assert_not_called()
+        report=json.loads(out.getvalue())
+        self.assertEqual(report['framing_source_observations']['stage_getData_calls'],'RacePacket.getRaw()')
+        self.assertEqual(report['framing_source_observations']['scheduler_lock_timer_argument_ms'],20000)
+        self.assertFalse(report['candidate_packages_checked'])
+        self.assertFalse(report['backup_archive_checked'])
+        self.assertFalse(report['live_protocol_verified'])
+        self.assertFalse(report['flash_allowed'])
+
+    def test_source_only_rejects_extra_input(self):
+        import io
+        for args in (['--source-only'],['--source-only','BullSuper.apk','archive.zip'],
+                     ['--source-only','BullSuper.apk','--bundle','directory']):
+            with patch('sys.argv',['ex1562-lab']+args), \
+                 patch('sys.stderr',new=io.StringIO()), \
+                 patch('airreps.ex1562_lab.factory.source_check') as verify:
+                self.assertEqual(main(),1)
+                verify.assert_not_called()
+
+    def test_framing_pin_scope(self):
+        from airreps.ex1562_lab import framing_observations,FRAMING_PINS
+        r=framing_observations()
+        self.assertEqual(len(FRAMING_PINS),9)
+        self.assertTrue(r['shared_fota_mode_serializer_exists'])
+        self.assertFalse(r['inspected_stage_uses_shared_fota_mode_serializer'])
+        self.assertTrue(r['scheduler_lock_is_not_response_deadline'])
+        self.assertFalse(r['runtime_transport_bytes_verified'])
+        self.assertFalse(r['flash_allowed'])
