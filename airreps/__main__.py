@@ -20,6 +20,7 @@ COMMANDS = {
     'diagnostic-inspect': ('diagnostic_compare', 'Validate a retained diagnostic bundle offline'),
     'diagnostic-compare': ('diagnostic_compare', 'Compare two retained diagnostic bundles offline'),
     'apk-callgraph': ('apk_callgraph', 'Analyze symbolic method references and normal-flow reachability'),
+    'sdk-compare': ('sdk_compare', 'Compare pinned legacy and candidate 1562 SDK namespaces offline'),
     'apk-compare': ('apk_compare', 'Compare two APK inventories offline'),
     'btsnoop-inspect': ('btsnoop_import', 'Analyze selected ACL/ATT traffic in HCI UART capture'),
     'apk-survey': ('apk_survey', 'Survey protected APK metadata and resource text offline'),
