@@ -15,7 +15,7 @@ from airreps.guarded_backup import guard, readiness, recoverable
 from airreps.range_backup import bind, reference
 from airreps.telemetry import read_battery
 from airreps.workspace_status import read_status
-from airreps.workspace_hash import sample as sample_hash,LARGE_SAMPLE
+from airreps.workspace_hash import sample as sample_hash,LARGE_SAMPLE,WIDE_SAMPLE,scan_workspace
 
 # Same-model SPP application trace, 2025-07-04. Exact destination response verified on S505 BLE.
 DEST_REQUEST = bytes.fromhex('055a0200000d')
@@ -90,7 +90,7 @@ def new_report():
                 fota_state_ready_verified=False, recovery_verified=False, flash_allowed=False)
 
 
-async def collect(client, timeout, refs, report, *, initial=None, workspace=False, hash_root=None, raw_queries=None, hash_large=False):
+async def collect(client, timeout, refs, report, *, initial=None, workspace=False, hash_root=None, raw_queries=None, hash_large=False, hash_wide=False, hash_map=False):
     report['phase'] = 'initial_binding'
     logging.info('Checking both live identities against the local backup')
     if initial is None:
@@ -135,7 +135,10 @@ async def collect(client, timeout, refs, report, *, initial=None, workspace=Fals
             require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed during workspace status')
     if hash_root is not None:
         report['phase'] = 'workspace_hash_calibration'
-        report['workspace_hash'] = await sample_hash(client,timeout,refs,initial,report['sides'],hash_root,**({'length':LARGE_SAMPLE} if hash_large else {}))
+        report['workspace_hash'] = await sample_hash(client,timeout,refs,initial,report['sides'],hash_root,**({'length':WIDE_SAMPLE} if hash_wide or hash_map else {'length':LARGE_SAMPLE} if hash_large else {}))
+        if hash_map:
+            report['phase'] = 'workspace_hash_map'
+            report['workspace_hash_map'] = await scan_workspace(client,timeout,refs,initial,report['sides'],report['workspace_hash'])
     report['phase'] = 'final_binding'
     logging.info('Final identity verification on both earbuds; finishing report')
     require(await bind(client, timeout, refs, expected=initial) == initial,
@@ -143,13 +146,15 @@ async def collect(client, timeout, refs, report, *, initial=None, workspace=Fals
     report['battery']['route_binding_verified'] = True
     if 'workspace_hash' in report:
         report['workspace_hash']['route_binding_verified'] = True
+    if 'workspace_hash_map' in report:
+        report['workspace_hash_map']['route_binding_verified'] = True
     report.update(information_complete=True, reference_binding_verified=True, phase='complete',
                   reference_identity_sha256=dict(refs))
     logging.info('FOTA information complete; all requested observations and final binding verified')
     return report
 
 
-async def collect_with_reconnect(address, timeout, refs, report, reconnects=3, *, workspace=False, hash_root=None, hash_large=False):
+async def collect_with_reconnect(address, timeout, refs, report, reconnects=3, *, workspace=False, hash_root=None, hash_large=False, hash_wide=False, hash_map=False):
     require(0 <= reconnects <= 10, 'Invalid reconnect limit')
     failures = []
     for attempt in range(reconnects + 1):
@@ -160,7 +165,7 @@ async def collect_with_reconnect(address, timeout, refs, report, reconnects=3, *
             report['phase'] = 'readiness'
             ready = await readiness(client, reply_timeout, refs)
             initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
-            return await collect(client, reply_timeout, refs, report, initial=initial, **({'workspace':True} if workspace else {}), **({'hash_root':hash_root} if hash_root is not None else {}), **({'hash_large':True} if hash_large else {}))
+            return await collect(client, reply_timeout, refs, report, initial=initial, **({'workspace':True} if workspace else {}), **({'hash_root':hash_root} if hash_root is not None else {}), **({'hash_large':True} if hash_large else {}), **({'hash_wide':True} if hash_wide else {}), **({'hash_map':True} if hash_map else {}))
         try:
             return await probe(address, timeout, 3, verifier=verify)
         except Exception as exc:
@@ -184,6 +189,8 @@ def main():
     p.add_argument('--workspace',action='store_true',help='Experimental read-only FOTA workspace bitmap from 2020 SDK')
     p.add_argument('--workspace-hash', action='store_true', help='Experimental calibrated SHA256 query on two fixed sectors')
     p.add_argument('--workspace-hash-range',action='store_true',help='Experimental fixed 16 KiB calibration and workspace sample')
+    p.add_argument('--workspace-hash-64k',action='store_true',help='Experimental fixed 64 KiB calibration and workspace sample')
+    p.add_argument('--workspace-hash-map',action='store_true',help='Calibrate 64 KiB on both sides, then cover workspace with repeated fixed windows')
     p.add_argument('--timeout', type=float, default=15)
     p.add_argument('--reconnects', type=int, choices=range(11), default=3)
     p.add_argument('--verbose',action='store_true',help='Show detailed BLE and raw packet diagnostics')
@@ -194,13 +201,14 @@ def main():
     status = 0
     try:
         require(0 < a.timeout <= 60, 'Invalid timeout')
-        require(not (a.workspace_hash_range and (a.workspace or a.workspace_hash)), 'Run 16 KiB experiment separately')
+        require(sum((a.workspace,a.workspace_hash,a.workspace_hash_range,a.workspace_hash_64k,a.workspace_hash_map))<=1, 'Run one workspace experiment at a time')
+        require(not a.workspace_hash_map or a.reconnects==0, 'Workspace map requires --reconnects 0')
         require(a.out.is_dir(), 'Use existing backup directory')
         refs = reference(a.reference)
         with guard(a.out):
             async def start():
                 address = await choose(a.address)
-                return await collect_with_reconnect(address, a.timeout, refs, report, a.reconnects, workspace=a.workspace, hash_root=a.out if (a.workspace_hash or a.workspace_hash_range) else None, hash_large=a.workspace_hash_range)
+                return await collect_with_reconnect(address, a.timeout, refs, report, a.reconnects, workspace=a.workspace, hash_root=a.out if (a.workspace_hash or a.workspace_hash_range or a.workspace_hash_64k or a.workspace_hash_map) else None, hash_large=a.workspace_hash_range, hash_wide=a.workspace_hash_64k, hash_map=a.workspace_hash_map)
             asyncio.run(start())
     except KeyboardInterrupt:
         report['error'] = 'Cancelled'; status = 130
@@ -213,6 +221,8 @@ def main():
             report['battery']['route_binding_verified'] = False
         if 'workspace_hash' in report:
             report['workspace_hash']['route_binding_verified'] = False
+        if 'workspace_hash_map' in report:
+            report['workspace_hash_map']['route_binding_verified'] = False
     report['diagnostic_readiness'] = evaluate_readiness(report)
     print(json.dumps(report, indent=2))
     return status
