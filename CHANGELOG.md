@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.46.0
+
+- Add conservative single-outstanding diagnostic correlation to race-capture, checking exact known request and response profiles and layered relay/battery acknowledgements. Report missing, overlapping and unmatched frames without claiming authenticated pairing or update success.
+- Add btsnoop-inspect for standard HCI UART btsnoop v1 (1002), explicit ACL connection and ATT handle selection, bounded ACL/L2CAP reassembly and rejection of packet loss, truncation and observed handle reuse.
+- Add apk-compare for static class, DEX digest and native library name differences. Ten regression tests use prior diagnostic fixtures and synthetic HCI/APK data. No new live commands or update authorization.
+
 ## 0.45.0
 
 - Add an evidence-scoped catalog of 20 RACE command families and an offline capture analyzer with independent TX/RX fragment reassembly, relay classification, exact outbound-policy checks and uninterpreted state observations.
