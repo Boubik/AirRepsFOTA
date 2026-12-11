@@ -2,7 +2,7 @@
 
 **Experimental native BLE diagnostics and read-only firmware backup for Airoha TWS earbuds.**
 
-Current development preview: **0.67.0** · [Changelog](CHANGELOG.md)
+Current development preview: **0.67.1** · [Changelog](CHANGELOG.md)
 
 > Not a firmware updater yet. No erase, flash programming, FOTA start/commit, reboot or recovery commands are implemented. Use only on your own devices. A verified backup does not establish a working restore path.
 
@@ -48,7 +48,7 @@ Keep the earbuds charged, paired as an audio device and close to the computer. F
 
 ## First hardware regression after the offline milestone
 
-Follow the [0.67.0 read-only qualification checklist](docs/HARDWARE_REGRESSION.md#0670-first-regression-after-the-offline-milestone). Reuse existing verified references and the original archive; no update or repeat full backup is required. Run `python -m airreps ex1562-lab --self-test` without hardware first.
+Use `bash scripts/first-regression.sh` for the staged log-retaining runner (see usage in the checklist). Follow the [0.67.0 read-only qualification checklist](docs/HARDWARE_REGRESSION.md#0670-first-regression-after-the-offline-milestone). Reuse existing verified references and the original archive; no update or repeat full backup is required. Run `python -m airreps ex1562-lab --self-test` without hardware first.
 
 ## Documentation
 
