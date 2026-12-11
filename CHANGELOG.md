@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.44.0
+
+- Add diagnostic-bundle: collect raw FOTA replies, reference-bound info and repeated link observations in a single guarded BLE connection, with final binding and no automatic reconnect. Optional experimental workspace queries remain opt-in. Publish private JSON files and a hash/length manifest without overwriting existing files; retain partial evidence on handled failures.
+- Add diagnostic-inspect and diagnostic-compare: validate retained files, re-decode raw replies and cross-check identities, roles, battery samples and timing counts. Compare state/layout by physical side and battery/timing by route, never infer flash readiness. Add ten regression tests including mock BLE capture, role swap, corruption and partial CLI failure.
+
 ## 0.43.0
 
 - Add bounded single-session read-only link-check with repeated identity bindings, destination queries, role-0 battery readings and per-operation latency summaries. Stop on interruption or binding change without reconnecting.
