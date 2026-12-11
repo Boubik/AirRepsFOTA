@@ -107,3 +107,44 @@ class HashTests(unittest.IsolatedAsyncioTestCase):
             await read_status(c,.01,RECORDS)
         self.assertEqual(c.writes,[status_request(RECORDS)])
         self.assertTrue(c.stopped)
+
+    async def test_large_fixed_range(self):
+        from airreps.workspace_hash import LARGE_SAMPLE
+        blank=hashlib.sha256(b'\xff'*LARGE_SAMPLE).hexdigest()
+        response=bytes.fromhex('055d2e0031040001ff00')+struct.pack('<II',START,LARGE_SAMPLE)+bytes.fromhex(blank)
+        for partner in (False,True):
+            cmd=request(RECORDS,START,partner=partner,length=LARGE_SAMPLE)
+            c=FakeClient({cmd:RELAY_ACK+wrap(response) if partner else response})
+            self.assertEqual(await read_hash(c,.5,RECORDS,START,partner=partner,length=LARGE_SAMPLE),blank)
+            self.assertEqual(c.writes,[cmd])
+        with self.assertRaises(ValueError): decode(response,START)
+        with self.assertRaises(ValueError): request(RECORDS,START,length=8192)
+
+    async def test_large_calibration_uses_four_verified_checkpoints(self):
+        from airreps.workspace_hash import LARGE_SAMPLE
+        from airreps.range_backup import save_block
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        initial=(('right','left'),('31.6.505.23',)*2)
+        sides={s:{'candidate_partitions':RECORDS} for s in initial[0]}
+        refs={'left':'l','right':'r'}
+        data=b''.join(bytes([i])*SECTOR for i in range(4))
+        expected=hashlib.sha256(data).hexdigest()
+        blank=hashlib.sha256(b'\xff'*LARGE_SAMPLE).hexdigest()
+        with TemporaryDirectory() as tmp:
+            for i in range(4):
+                block=data[i*SECTOR:(i+1)*SECTOR]
+                save_block(Path(tmp),CALIBRATION+i*SECTOR,refs,{s:block for s in sides},extended=True)
+            with patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)) as binding, patch('airreps.workspace_hash.read_pass',new=AsyncMock(return_value=data)) as read, patch('airreps.workspace_hash.read_hash',new=AsyncMock(side_effect=[expected,blank,blank]*2)) as h:
+                result=await sample(None,1,refs,initial,sides,tmp,length=LARGE_SAMPLE)
+                self.assertEqual(h.await_count,6)
+                self.assertEqual(binding.await_count,10)
+                self.assertEqual(len(read.await_args.kwargs['addresses']),64)
+                self.assertTrue(all(x.kwargs['length']==LARGE_SAMPLE for x in h.await_args_list))
+                self.assertTrue(all(x['sampled_length']==LARGE_SAMPLE and x['matches_erased_digest'] for x in result['sides'].values()))
+                self.assertFalse(result['workspace_complete'])
+                (Path(tmp)/f'{CALIBRATION+SECTOR:06x}'/'left.bin').write_bytes(b'z'*SECTOR)
+                h.reset_mock()
+                with self.assertRaises(ValueError):
+                    await sample(None,1,refs,initial,sides,tmp,length=LARGE_SAMPLE)
+                h.assert_not_awaited()
