@@ -50,3 +50,53 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         c=TWSClient(); c.replies[QUERIES['identity_partner']]=ACK
         result=await session(c,TWS_SEQUENCE,.01)
         self.assertIn('error',result['identity_partner']); self.assertEqual(len(c.writes),3)
+
+    async def test_missing_ack_rejected(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity_partner']]=wrap(IDENTITY_L)
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('Missing relay acknowledgement',result['identity_partner']['error'])
+        self.assertEqual(len(c.writes),3)
+
+    async def test_duplicate_ack_rejected(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity_partner']]=ACK+ACK+wrap(IDENTITY_L)
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('Duplicate relay acknowledgement',result['identity_partner']['error'])
+        self.assertEqual(len(c.writes),3)
+
+    async def test_unexpected_response_rejected(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity']]=VERSION+IDENTITY_R
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('Unexpected diagnostic response',result['identity']['error'])
+        self.assertEqual(len(c.writes),2)
+
+    async def test_duplicate_reply_rejected_before_next_send(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity']]=IDENTITY_R+IDENTITY_R
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('Unexpected queued diagnostic response',result['identity']['error'])
+        self.assertEqual(len(c.writes),2)
+
+    async def test_partial_tail_rejected(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity']]=IDENTITY_R+VERSION[:3]
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('Partial RACE frame',result['identity']['error'])
+        self.assertEqual(len(c.writes),2)
+
+    async def test_ambiguous_nack_never_allows_retry(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity_partner']]=hx('055b0300010dff')+wrap(IDENTITY_L)
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('Unexpected queued diagnostic response',result['identity_partner']['error'])
+        self.assertNotIn('relay_rejected_ff',result['identity_partner'])
+        self.assertEqual(len(c.writes),3)
+
+    async def test_notification_overflow_stops(self):
+        c=TWSClient()
+        c.replies[QUERIES['identity']]=hx('055d0500d60c000064')*70+IDENTITY_R
+        result=await session(c,TWS_SEQUENCE,.1)
+        self.assertIn('overflowing diagnostic receive stream',result['identity']['error'])
+        self.assertEqual(len(c.writes),2)
