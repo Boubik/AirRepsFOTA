@@ -64,7 +64,7 @@ def walk(code):
         i+=width
 
 
-def methods(data):
+def methods(data, *, include_flow=False):
     dex_classes(data)
     def table(offset,width):
         count,start=struct.unpack_from('<II',data,offset)
@@ -122,6 +122,8 @@ def methods(data):
     total_units=0
     total_references=0
     report_chars=0
+    flow_edges=0
+    flow_literals=0
     for c in range(nc):
         cls,_,_,_,_,_,pos,_=struct.unpack_from('<8I',data,co+32*c)
         name=typ(cls)
@@ -176,6 +178,14 @@ def methods(data):
                                 opcode=f'0x{op:02x}',target=target_sig))
                         elif op in (0xfc,0xfd):
                             item['dynamic_invoke_sites']+=1
+                    if include_flow:
+                        from airreps.dex_flow import inspect_code
+                        flow=inspect_code(code)
+                        flow_edges+=len(flow['normal_flow_edges'])
+                        flow_literals+=len(flow['literal_catalog_candidates'])
+                        require(flow_edges<=200000 and flow_literals<=20000,
+                                'DEX flow report budget exceeded')
+                        item['normal_flow']=flow
                 result.append(item)
     return dict(methods=sorted(result,key=lambda r:r['signature']),
                 selected_code_units=total_units,method_behavior_verified=False,
