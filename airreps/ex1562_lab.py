@@ -30,9 +30,66 @@ BLOCKERS=('actual_s505_manager_and_upgrade_path_unverified',
           'activation_and_post_reset_version_unverified','recovery_unverified')
 
 
+
+# Observed command constructor/relay metadata in the pinned BullSuper primary
+# DEX. These are evidence pins, not an implementation of the modern protocol.
+SINGLE=factory.FOTA+'stage/forSingle/'
+TWS=factory.FOTA+'stage/forTws/'
+PACKET_PINS={
+ SINGLE+'FotaStage_00_GetBattery;->genRacePackets()V':'72e6e77e8199fdf18949a546fcd6918a145d3f9a49dd7767447901a184fc2f6c',
+ TWS+'RaceCmdTwsGetBattery;-><init>([B)V':'0d17497a753e42305bd1332842fc5785f9a8dc78547fd86fbfd2448c803e6d2f',
+ SINGLE+'FotaStage_00_GetVersion;->genRacePackets()V':'9e4e057cc2b1382dd3287d16c3ea918d47209345bc5af3650b5a853ee2d972fa',
+ SINGLE+'FotaStage_00_QueryPartitionInfo;->createRacePacket()Lcom/airoha/libbase/RaceCommand/packet/RacePacket;':'4a1d092de49a1596a7aa3a01c3f3f219a8a940397547e3dce4a3b4e6ccf0f341',
+ SINGLE+'FotaStage_00_QueryState;->createRacePacket()Lcom/airoha/libbase/RaceCommand/packet/RacePacket;':'d69a15736bdb48f483c25593f17d4abc703b39c191d92683c7b242e28c79f26d',
+ TWS+'QueryPartitionInfo;->toRaw()[B':'c039826db2959fac48c35298d953b9059625ebe8045cc41e71524f4b1f8a7c77',
+ TWS+'FotaStage_00_GetBatteryRelay;-><init>(Lcom/airoha/libfota1562/Airoha1562FotaMgr;)V':'7d560da4cd9bb35b438b4658b1d3319c01ded51d8f3c1bfb6a49c1a19dcae6a9',
+ TWS+'FotaStage_00_GetVersionRelay;-><init>(Lcom/airoha/libfota1562/Airoha1562FotaMgr;[B)V':'cf5167b57bff77a4761c5a8610a545006964cd3b17efc5ee8fe4e31ec15c2595',
+ TWS+'FotaStage_00_QueryPartitionInfoRelay;-><init>(Lcom/airoha/libfota1562/Airoha1562FotaMgr;[Lcom/airoha/libfota1562/stage/forTws/QueryPartitionInfo;)V':'28dfcccb4a8ef429d4ed04202ba5374f18ce9a91a1ef555a5911e5647594ba0d',
+ TWS+'FotaStage_00_QueryStateRelay;-><init>(Lcom/airoha/libfota1562/Airoha1562FotaMgr;[B)V':'60b19cd9668d7604a3423d838edc169b851465de0637ba4e201ccb78ff8f9c18',
+ SINGLE+'FotaStage_04_CheckIntegrityStorage;->genRacePackets()V':'e75c29d8a7abd55fef6979ceb139e73cda1bbb7ba4ec6416cb16ba17365f8834',
+}
+
+
+def diagnostic_protocol_crosscheck():
+    """Compare observed command IDs and payload field layouts, not execution."""
+    from airreps.airreps_fota import QUERIES
+    from airreps.telemetry import REQUEST, PARTNER_REQUEST
+    from airreps.outbound_policy import validate
+    rows=[]
+    for name,cid,layout in (
+        ('battery',0x0cd6,'single role byte zero'),
+        ('version',0x1c07,'recipient count and recipients'),
+        ('tws_partition',0x1c00,'record count and recipient/partition ID pairs'),
+        ('state',0x1c04,'recipient count and recipients')):
+        direct=REQUEST if name=='battery' else QUERIES[name]
+        relay=PARTNER_REQUEST if name=='battery' else QUERIES[name+'_partner']
+        require(validate(direct)==validate(relay)=='diagnostic','Diagnostic policy mismatch')
+        require(direct[:2]==b'\\x05\\x5a' and int.from_bytes(direct[4:6],'little')==cid,
+                'Observed diagnostic command ID mismatch')
+        payload=direct[6:]
+        if name=='battery':
+            require(payload==b'\\x00','Battery payload differs from observed constructor')
+        elif name=='tws_partition':
+            require(bool(payload) and len(payload)==1+2*payload[0],
+                    'Partition query record count mismatch')
+        else:
+            require(bool(payload) and len(payload)==1+payload[0],'Recipient count mismatch')
+        require(relay[4:8]==b'\\x01\\x0d\\x05\\x07' and relay[8:]==direct,
+                'Existing relay request mismatch')
+        rows.append(dict(query=name,command_id=f'0x{cid:04x}',constructor_field_layout=layout,
+                         existing_direct_request_consistent=True,
+                         existing_relay_command_id_consistent=True))
+    return dict(scope='static_constructor_crosscheck_against_existing_diagnostic_allowlist',
+                rows=rows,source_method_pins=len(PACKET_PINS),
+                sdk_relay_wrapper_serialization_verified=False,
+                sdk_response_parser_equivalence_verified=False,
+                modern_integrity_profile_verified=False,
+                modern_program_profile_verified=False,flash_allowed=False)
+
+
 def merged_pins():
     result={}
-    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS):
+    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS):
         for sig,digest in group.items():
             require(sig not in result or result[sig]==digest,'Conflicting research method pins')
             result[sig]=digest
@@ -202,6 +259,7 @@ def main():
         runs=[model(packages,hashes,agent) for agent in SIDES]
         require(all(r['synthetic_transfer_complete'] for r in runs),'Nominal synthetic model failed')
         print(json.dumps(dict(source_check=evidence,target=checked['target'],
+            diagnostic_protocol_crosscheck=diagnostic_protocol_crosscheck(),
             package_sha256=hashes,original_archive_integrity_checked=True,
             erased_workspace_assumed_for_nominal_runs=True,
             nominal_runs=runs,synthetic_fault_matrix=exercise(),
