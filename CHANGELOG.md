@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.4
+
+- Experimental workspace status/hash: report subscription, GATT write acknowledgement, RACE reply and cleanup timeouts separately, including received chunk/frame counts and connection state. Optional `fota-info --verbose` logs raw diagnostic packets; normal progress remains visible. Two new timeout-context regression tests. No changes to outbound command bytes or allowed flash ranges.
+- Reported hardware regression: both independently collected target-section archives match byte-for-byte (4,112,384 bytes across both sides). First workspace-status attempt timed out; later attempts stopped at partner readiness before any workspace/hash query. This is not evidence of unsupported hash commands or hardware recovery.
+
 ## 0.67.3
 
 - Stream diagnostic stderr live while retaining separate stdout JSON and stderr logs. Preserve pipeline failures using pipefail; add optional leading --verbose for detailed CLI and BLE logs. Default output explains case positioning, connection and each query/cycle. Permit two pre-query connection attempts in the regression runner using existing alternate discovery logic; no diagnostic-session retries or new outbound commands.
