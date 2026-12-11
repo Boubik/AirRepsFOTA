@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.64.0
+
+- Implement a source-informed offline single-sector erase request fixture and strict synthetic response decoder for six control stages, erase and program. Pin 11 additional BullSuper method bodies (123 total). Check the source-observed address offsets, direct/relay header types and status classifications separately from conservative fixture requirements. Reset response remains unknown.
+- Integrate erase fixture digests, synthetic control confirmations and cross-checks of the existing page replay into the existing laboratory. Exercise all 4096 status contexts, malformed frames, wrong addresses and relay ambiguity in seven new tests. No live write policy changes or recovery execution.
+
 ## 0.63.0
 
 - Implement an offline BullSuper AB1562 nominal firmware control request codec for seven stages, direct and relay. Twelve shared one-record fixture requests match the legacy codec; detach/reset is distinct. Bind 17 additional constructor/generator pins (112 total). Integrated transfer and activation prefix rows validate and record request digests, never send them. Modern response bodies, actual partition selection and device acceptance remain unverified.
