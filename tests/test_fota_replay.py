@@ -1,6 +1,7 @@
 import hashlib
 import os
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 import unittest
 
 from airreps.fota_replay import confirmation, synthetic_reply, replay, FAULTS
@@ -67,9 +68,8 @@ class ReplayTests(unittest.TestCase):
             with self.assertRaises(ValueError): replay(b'x',fault=fault,fault_at=at)
 
     def test_original_packages_if_available(self):
-        root=Path(os.environ.get('FOTA_FIXTURES','fixtures'))
         for side in ('left','right'):
-            path=next(root.rglob('*153_'+side+'_FotaPackage.bin'),None)
+            path=firmware_fixture('153',side)
             if path is None: self.skipTest('Private firmware fixtures unavailable')
             data=path.read_bytes()
             for partner in (False,True):
