@@ -291,3 +291,8 @@ Existing BLE diagnostics and backup commands now pass through one outbound valid
 ### BullSuper SDK factory evidence (0.53.0)
 
 `python -m airreps bullsuper-factory BullSuper.apk` is an offline source-evidence report for the exact pinned APK and primary DEX. It checks 14 instruction-body digests and describes hypothetical SDK enum/controller selection, BLE/SPP link parameters and limitations of the separate activation API. The chip label `AB1562AE_ENC+` from S505 is not automatically mapped to a BullSuper enum. This is not a device detection, compatibility, update or recovery command. An observed reset branch does not establish a recovery mechanism.
+
+
+### BullSuper settings and filesystem evidence (0.54.0)
+
+`python -m airreps bullsuper-settings BullSuper.apk` validates the pinned research APK and 16 method instruction digests before reporting observed settings and the filesystem flag source. Optionally add `--probe PROBE.json` using a retained complete raw probe; the two partition replies are re-decoded independently. The direct-stage callback is modeled only as a hypothetical SDK rule. The same rule applied to relay data is counterfactual, not evidence of relay-handler behavior. Neither establishes a physical filesystem requirement, device identity, freshness, upgrade path or readiness. The SDK's default battery threshold is not our physical battery policy. The SDK's information queue includes NV mutation stages; our existing read-only diagnostic sequence and outbound policy remain unchanged.
