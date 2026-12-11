@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.60.0
+
+- Integrate optional sealed diagnostic bundle qualification into the existing `ex1562-lab` file-backed command. Revalidate raw evidence and candidate/archive consistency, require three link cycles and aggregate advisory role-0 samples across information and link observations. Report blockers without revealing raw identity data in the qualification summary; inconsistent observations return nonzero.
+- Give each BLE diagnostic exchange a single write-and-reply timeout budget, wake the receiver on malformed callbacks, and recheck late frames during notification cleanup before returning success or a retryable exact NACK. Ten new regression tests. No new live requests or firmware write permission.
+
 ## 0.59.0
 
 - Extend integrated Ex1562 source evidence with 17 storage programming/integrity method pins (77 total), including packet-map completion, observed SDK success-status exceptions and integrity stage limitations. No modern wire serializer or new permitted commands.
