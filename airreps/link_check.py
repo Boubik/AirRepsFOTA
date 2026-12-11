@@ -24,7 +24,7 @@ def timing_summary(samples):
                 maximum_ms=round(max(samples)*1000,2))
 
 
-async def observe(client,timeout,refs,report,*,cycles=3):
+async def observe(client,timeout,refs,report,*,cycles=3,expected=None):
     require(type(cycles) is int and 1<=cycles<=10,'Cycles must be 1..10')
     report.update(scope='single_read_only_ble_session',requested_cycles=cycles,completed_cycles=0,
                   cycles=[],phase='initial_binding',observation_complete=False,
@@ -41,6 +41,7 @@ async def observe(client,timeout,refs,report,*,cycles=3):
         report['operation_timing']={k:timing_summary(v) for k,v in timings.items()}
         return result
     initial=await measured('initial_binding',bind,client,timeout,refs)
+    require(expected is None or initial==expected,'Role or version changed before link observation')
     report['agent_side'],report['partner_side']=initial[0]
     for index in range(1,cycles+1):
         dest=await measured('destinations',read_destinations,client,timeout)
@@ -53,7 +54,7 @@ async def observe(client,timeout,refs,report,*,cycles=3):
         report['cycles'].append(dict(index=index,destination_pattern_matches=dest['matches_partner_found_trace'],
                                      agent_role_0_percent=a,partner_role_0_percent=b))
         report['completed_cycles']=index
-    report.update(phase='complete',observation_complete=True)
+    report.update(phase='complete',observation_complete=True,reference_identity_sha256=dict(refs))
     return report
 
 
