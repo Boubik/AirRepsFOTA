@@ -34,7 +34,7 @@ class DiffTests(unittest.TestCase):
                     b=bytearray(n)
                     if addr==0x14000:
                         b[0x809:0x816]=b'S505_cc ultra'
-                        b[0x81d:0x82c]=b'AB1562AE_ENC_'+(b'L' if side=='left' else b'R')
+                        b[0x81d:0x82c]=b'AB1562AE_ENC+_'+(b'L' if side=='left' else b'R')
                         m['reference_identity_sha256'][side]=hashlib.sha256(b[0x800:0x900]).hexdigest()
                     name=f'original/{side}-{addr:06x}.bin'
                     data[name]=bytes(b)

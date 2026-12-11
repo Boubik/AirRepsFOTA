@@ -2,6 +2,10 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.29.1
+
+- Correct synthetic firmware-diff identity marker (missing +); fixed-size sector test fixture now matches the supported format. No runtime change.
+
 ## 0.29.0
 
 - Derive dual-FOTA stage queue, partition metadata and workspace erase-status query from static inspection of supplied AB1562_UT 2020 APK.
