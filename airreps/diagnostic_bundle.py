@@ -4,12 +4,14 @@ The manifest detects accidental file changes, not malicious rewriting. No
 new RACE requests, reconnect loops, firmware writes or recovery actions.
 """
 import argparse
+from datetime import datetime, timezone
 import asyncio
 import hashlib
 import json
 import logging
 import math
 import os
+import platform
 from pathlib import Path
 import tempfile
 
@@ -167,6 +169,7 @@ def main():
     reports=dict(zip(FILES,(raw,info,link)))
     status=0
     error=None
+    started=datetime.now(timezone.utc).isoformat()
     try:
         require(0<a.timeout<=60,'Invalid timeout')
         require(a.out.is_dir(),'Use existing backup directory')
@@ -189,7 +192,12 @@ def main():
         status,error=130,'Cancelled'
     except Exception as exc:
         status,error=1,f'{type(exc).__name__}: {exc}'
-    manifest=dict(format=FORMAT,complete=status==0,error=error,files={},flash_allowed=False)
+    manifest=dict(format=FORMAT,complete=status==0,error=error,files={},flash_allowed=False,
+                  tool_version=(Path(__file__).resolve().parent.parent/'VERSION').read_text().strip(),
+                  python_version=platform.python_version(),platform=platform.system(),
+                  started_utc=started,finished_utc=datetime.now(timezone.utc).isoformat(),
+                  options=dict(cycles=a.cycles,timeout_seconds=a.timeout,workspace=a.workspace,
+                               workspace_hash=a.workspace_hash))
     try:
         for name,value in reports.items():
             manifest['files'][name]=publish(a.destination,name,value)
