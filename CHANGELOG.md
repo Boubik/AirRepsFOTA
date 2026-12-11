@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.6
+
+- Add explicit `fota-info --workspace-hash-range` for fixed 16 KiB samples at 0x15000 and 0x244000. Validate four local checkpoints and compare concatenated bytes against a fresh read and device SHA-256 before sampling workspace twice per side. Preserve all pair bindings, exact response range validation and fixed outbound policy; all other addresses and lengths remain prohibited. Two new tests plus expanded policy tests.
+- Reported 0.67.5 hardware run completed both 4 KiB calibrations, all four workspace hashes matching FF, and final pair identity binding, without post-connect reconnects. Full workspace and actual recovery remain unverified.
+
 ## 0.67.5
 
 - Stop both shared BLE probes immediately on typed unavailable-adapter errors (including powered-off Bluetooth); do not consume connection or guarded reconnect retry budgets. Provide an actionable error. Older Bleak without the typed exception retains prior behavior.
