@@ -1,5 +1,4 @@
 import asyncio
-import os
 import struct
 import sys
 import tempfile
@@ -13,27 +12,7 @@ from airreps.airreps_fota import (inspect, pair, compare, decode_query, probe, s
 def frame(command,payload=b''):
     return b'\x05\x5b'+struct.pack('<H',len(payload)+2)+command[4:6]+payload
 
-def find_s505_fixtures(root):
-    """Select only the exact original S505 catalog filenames, never another model.
-
-    Prefer the catalog version directory over other copies of the same name.
-    Missing private packages are skipped by the caller; a selected invalid
-    package must still fail the actual firmware integrity tests.
-    """
-    root=Path(root)
-    files={}
-    for version in ('153','190'):
-        for side in ('left','right'):
-            release=f'V310.6.505.{version}'
-            name=f'S505_cc ultra_AB1562AE_{release}_{side}_FotaPackage.bin'
-            preferred=root/release/name
-            if preferred.is_file():
-                files[version,side]=preferred
-            else:
-                matches=sorted(p for p in root.rglob(name) if p.is_file() and p.name==name)
-                if matches:
-                    files[version,side]=matches[0]
-    return files
+from tests.firmware_fixtures import find_s505_fixtures,fixture_root
 
 
 class FirmwareFixtureSelectionTests(unittest.TestCase):
@@ -60,7 +39,7 @@ class FirmwareFixtureSelectionTests(unittest.TestCase):
 
 class FirmwareTests(unittest.TestCase):
     def setUp(self):
-        root=Path(os.environ.get('FOTA_FIXTURES','../AirFirmwareDL'))
+        root=fixture_root()
         self.files=find_s505_fixtures(root)
     def get(self,v,s):
         if (v,s) not in self.files: self.skipTest(f'Firmware {v} {s} not present')
