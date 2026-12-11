@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.42.0
+
+- Centralize all eight existing live RACE send sites behind an independent exact-frame read-only policy: validate characteristic, direct/relay envelope, fixed query payloads, bounded storage reads and fixed workspace samples. Reject unknown or mutating frames before transport.
+- Add fota-info diagnostic evidence summary: known layout, roles, destination pattern, reconnect history and two route-bound battery samples per side. Advisory thresholds are 80% and 5 percentage points spread, not validated battery or flash requirements.
+- Add seven outbound-policy and six diagnostic-summary regression tests, including a source AST check for direct GATT write bypasses. No new live commands, update permission or recovery.
+
 ## 0.41.0
 
 - Connect validated retained synthetic journals to reconciliation, bind previous reports to both physical package hashes, and distinguish a next unconfirmed stage from a recorded stage begin. Never resume or infer actual device state.
