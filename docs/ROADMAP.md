@@ -76,3 +76,10 @@ Do not add further research commands solely to increase coverage counts. Priorit
 ## Offline development milestone (0.67.0)
 
 The read-only tool and virtual update laboratory are the completed scope of this preview, subject to the private-input and hardware regression. Freeze feature-count-driven simulation expansion. Next: use the consolidated 0.67.0 checklist to gather actual evidence, resolve source pin mismatches if any, and establish update compatibility and independent recovery before considering live mutation. Do not interpret the virtual updater as the missing real transport or the abstract restoration primitive as a bootloader implementation. No promise of a successful live update on this specific pair.
+
+
+## Hardware evidence to candidate review (0.68.0)
+
+- [x] Operator reported two matching .23 target-section archives and complete 56-window repeated 64 KiB historical digest map. Integrate retained reports and checkpoints into candidate-specific SHA-256 expectations and conditional erase/program estimates (`workspace-review`). No fresh-snapshot or live skip authorization.
+- [x] Compare actual retained updater capture frames to SDK-derived fixtures (`update-trace`), including missing/overlapping exchanges, nonzero status and reset ambiguity. Optional source pin review; no actual update capture supplied yet. Existing synthetic tests are not hardware evidence.
+- [ ] Obtain matching original updater trace and a verified independent recovery route; determine actual program/erase/control response profiles, power/state semantics, filesystem requirements and upgrade compatibility. Verify activation using post-event device identity/version observations. Never equate commit ACK or staged digest equality with successful boot. No live mutation, automatic retry of ambiguous operations or firmware restore is enabled.
