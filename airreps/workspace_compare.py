@@ -82,13 +82,16 @@ def compare(package, workspace):
                 actual_workspace_verified=False,resume_verified=False,flash_allowed=False)
 
 
-def scenarios(package):
+def synthetic_snapshots(package):
     """Four known synthetic inputs and one intentionally unknown input."""
     target=padded_package(package)
     half=(len(target)//SECTOR//2)*SECTOR
     # Non-erased incorrect content in every sector. No real device data.
     dirty=bytes(x^1 for x in target)
-    return {name:compare(package,current) for name,current in (
-        ('unknown',None),('erased',b'\xff'*len(target)),
-        ('matching_prefix',target[:half]+b'\xff'*(len(target)-half)),
-        ('identical',target),('dirty',dirty))}
+    return dict(unknown=None, erased=b'\xff'*len(target),
+                matching_prefix=target[:half]+b'\xff'*(len(target)-half),
+                identical=target, dirty=dirty)
+
+
+def scenarios(package):
+    return {name:compare(package,current) for name,current in synthetic_snapshots(package).items()}
