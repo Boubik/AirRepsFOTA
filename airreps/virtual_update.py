@@ -228,7 +228,7 @@ def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
     finally:
         device.closed=True
     return dict(scope='stateful_virtual_update_only',agent=agent,package_sha256=dict(hashes),
-                transfer_complete=transfer_complete,virtual_commit_complete=commit_complete,
+                transfer_complete=transfer_complete,virtual_commit_complete=commit_complete and failure is None,
                 filesystem_blocks_commit=commit and needs_filesystem,failed=failure,
                 pending_exchange=pending,attempted_exchanges=attempted,confirmed_exchanges=confirmed,
                 completed_stages=completed,confirmed_request_digest_chain=digest.hexdigest(),
@@ -260,11 +260,12 @@ def exercise():
                         'Virtual failure did not stop')
                 cases+=1
                 stopped+=1
-        # First integrity exchange is after start, transaction, unlock, erase, program.
-        r=run(packages,hashes,snapshots,agent,commit=True,fault_at=6,fault='wrong_readback')
-        require(r['failed']=='Virtual host readback mismatch' and not r['virtual_commit_complete'],
-                'Virtual readback fault not stopped')
-        cases+=1
-        stopped+=1
+        # Two transfer integrity checks and two repeated commit integrity checks.
+        for i in (6,13,15,16):
+            r=run(packages,hashes,snapshots,agent,commit=True,fault_at=i,fault='wrong_readback')
+            require(r['failed']=='Virtual host readback mismatch' and not r['virtual_commit_complete'],
+                    'Virtual readback fault not stopped')
+            cases+=1
+            stopped+=1
     return dict(fault_cases=cases,stopped=stopped,nominal_pairs=2,automatic_retries=0,
                 live_transport_implemented=False,flash_allowed=False)
