@@ -14,6 +14,8 @@ COMMANDS = {
     'benchmark': ('read_benchmark', 'Measure read throughput against existing backup'),
     'probe': ('airreps_fota', 'Read both earbud identities and firmware versions'),
     'battery': ('telemetry', 'Experimental battery query'),
+    'link-check': ('link_check', 'Observe bounded read-only BLE link cycles'),
+    'combined-preflight': ('combined_preflight', 'Cross-check diagnostics, firmware and archive offline'),
     'fota-info': ('fota_info', 'Read FOTA information and experimental TWS/battery telemetry'),
     'fota-plan': ('fota_plan', 'Simulate the legacy dual-FOTA queue offline'),
     'journal-inspect': ('transaction_journal', 'Inspect a synthetic stage journal offline; never resume'),
