@@ -9,11 +9,13 @@ import hashlib
 from airreps.airreps_fota import require
 from airreps.fota_codec import BLANK, PAGE, padded_package
 from airreps.fota_replay import replay, FAULTS
+from airreps.workspace_compare import compare, ERASED
+from airreps.workspace_status import SECTOR
 from airreps.transaction_guard import Transaction
 from airreps.control_codec import PROFILE, FAULTS as CONTROL_FAULTS, replay_control
 
 
-def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, control_fault=None):
+def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, control_fault=None, workspace_snapshots=None):
     # Lazy import avoids a module-level dependency cycle.
     from airreps.fota_plan import queue
     require(set(packages)==set(hashes)=={'left','right'}, 'Both physical packages required')
@@ -24,17 +26,25 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
             and control_fault[0] in packages and control_fault[1] in PROFILE
             and (control_fault[2] in CONTROL_FAULTS or (control_fault[1]=='commit' and control_fault[2]=='battery_low'))),
             'Invalid control fault selection')
+    require(workspace_snapshots is None or (isinstance(workspace_snapshots,dict)
+            and set(workspace_snapshots)==set(packages)), 'Both synthetic workspace snapshots required')
+    targets={}
+    snapshots={}
     expected_pages={}
     for side,data in packages.items():
         padded=padded_package(data)
         require(hashlib.sha256(data).hexdigest()==hashes[side], 'Physical package digest mismatch')
-        expected_pages[side]=sum(padded[i:i+PAGE]!=BLANK for i in range(0,len(padded),PAGE))
+        targets[side]=padded
+        snapshots[side]=b'\xff'*len(padded) if workspace_snapshots is None else workspace_snapshots[side]
+        require(snapshots[side] is None or (isinstance(snapshots[side],bytes)
+                and len(snapshots[side])==len(padded)), 'Invalid synthetic workspace snapshot')
     tx=Transaction(queue(agent),hashes,'integrated-model')
     transfers={}
     controls=[]
     control_error=None
     evidence={}
-    erased=set()
+    comparisons={}
+    prepared={}
     failure_stage=None
     error=None
     for _ in tx.steps:
@@ -50,13 +60,36 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
                 control_error=str(exc)
                 tx.cancel('fota_fail')
                 break
-        if event.stage=='erase':
-            erased.add(side)
+        if event.stage=='compare_partition':
+            comparison=compare(packages[side],snapshots[side])
+            comparisons[side]=comparison
+            if not comparison['model_resolved']:
+                failure_stage=dict(side=side,stage=event.stage)
+                error='Unknown synthetic workspace contents'
+                tx.cancel('fota_fail')
+                break
+            expected_pages[side]=comparison['modeled_program_pages']
+        elif event.stage=='erase':
+            require(side in comparisons and side not in prepared, 'Missing or duplicate workspace preparation')
+            old=snapshots[side]
+            target=targets[side]
+            sectors=[]
+            erase_count=0
+            for i in range(0,len(target),SECTOR):
+                current=old[i:i+SECTOR]
+                if current==target[i:i+SECTOR] or current==ERASED:
+                    sectors.append(current)
+                else:
+                    sectors.append(ERASED)
+                    erase_count+=1
+            require(erase_count==comparisons[side]['modeled_erase_sectors'], 'Modeled erase count mismatch')
+            prepared[side]=b''.join(sectors)
         elif event.stage=='program':
-            require(side in erased and side not in transfers, 'Program without modeled erase or duplicate program')
+            require(side in prepared and side not in transfers, 'Program without modeled preparation or duplicate program')
             r=replay(packages[side],partner=event.role=='partner',
                      fault=fault if side==fault_side else None,
-                     fault_at=fault_at if side==fault_side else None)
+                     fault_at=fault_at if side==fault_side else None,
+                     prepared_workspace=prepared[side])
             transfers[side]=r
             if not (r.get('replay_complete') is True and
                     r.get('simulated_readback_verified') is True and
@@ -79,6 +112,7 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
             break
     report=tx.report()
     return dict(report,agent=agent,transfer_replays=transfers,
+                synthetic_workspace_comparisons=comparisons,
                 simulated_readback_sides=sorted(evidence),failure_stage=failure_stage,
                 data_plane_error=error,control_plane_error=control_error,control_replays=controls,
                 other_stage_confirmations_synthetic=True,
