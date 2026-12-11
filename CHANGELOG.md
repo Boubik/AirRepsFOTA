@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.45.0
+
+- Add an evidence-scoped catalog of 20 RACE command families and an offline capture analyzer with independent TX/RX fragment reassembly, relay classification, exact outbound-policy checks and uninterpreted state observations.
+- Add static APK/DEX inventory with bounded ZIP inspection, DEX checksums and defined-class markers for Airoha/FOTA/RACE and possible protected loaders. No APK execution, extraction or publisher authentication.
+- Add 14 regression tests and three offline CLI commands. No additional live command or flash authorization.
+
 ## 0.44.0
 
 - Add diagnostic-bundle: collect raw FOTA replies, reference-bound info and repeated link observations in a single guarded BLE connection, with final binding and no automatic reconnect. Optional experimental workspace queries remain opt-in. Publish private JSON files and a hash/length manifest without overwriting existing files; retain partial evidence on handled failures.
