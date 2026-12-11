@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.36.1
+
+- Exercise all 200 synthetic control fault scenarios across both Agent assignments, including 16 failures after a simulated Partner commit. Verify the exact confirmed stage prefix, reconciliation requirements and absence of retry or resume.
+- Include the control fault matrix in fota-plan and add a regression test. No live commands or new hardware requirements.
+
 ## 0.36.0
 
 - Add seven fixed legacy dual-FOTA control request profiles from AB1562_UT DEX: start, transaction start, unlock, integrity, write state, stop and commit.
