@@ -479,6 +479,8 @@ def main():
             storage_protocol_observations=storage_protocol_observations(),
             activation_source_observations=activation.observations(),
             framing_source_observations=framing_observations(),
+            modern_control_crosscheck=modern.crosscheck(),
+            modern_response_observations=responses.observations(),
             activation_fault_matrix=activation.exercise(model),
             storage_fault_matrix=exercise_storage_faults(),
             package_sha256=hashes,original_archive_integrity_checked=True,
