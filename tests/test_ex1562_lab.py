@@ -1,0 +1,89 @@
+import hashlib
+import unittest
+from unittest.mock import patch
+from airreps.ex1562_lab import model,exercise,merged_pins,main
+from airreps.bullsuper_queue import queue
+
+PACKAGES={'left':b'A'*4096+b'B'*512,'right':b'C'*4096+b'D'*512}
+HASHES={s:hashlib.sha256(b).hexdigest() for s,b in PACKAGES.items()}
+
+
+class Ex1562LabTests(unittest.TestCase):
+    def test_nominal_integrity_and_placeholder_separation(self):
+        for agent in PACKAGES:
+            r=model(PACKAGES,HASHES,agent)
+            self.assertTrue(r['synthetic_transfer_complete'])
+            self.assertEqual(r['synthetic_integrity_sides'],['left','right'])
+            self.assertEqual(r['synthetic_marker_sides'],['left','right'])
+            for side,p in r['page_models'].items():
+                self.assertEqual(p['route'],'agent' if side==agent else 'partner')
+                self.assertEqual(p['reconstructed_package_sha256'],HASHES[side])
+            self.assertTrue(any(s['evidence_kind']=='unexecuted_control_placeholder' for s in r['modeled_prefix']))
+            for flag in ('control_stages_executed','actual_device_state_verified','modern_wire_protocol_verified',
+                         'sdk_partial_skip_applied','commit_or_reset_executed','activation_verified',
+                         'recovery_verified','flash_allowed'):
+                self.assertFalse(r[flag])
+
+    def test_identical_workspace_still_checks_integrity(self):
+        r=model(PACKAGES,HASHES,'left',scenarios={'left':'identical','right':'identical'})
+        self.assertTrue(r['synthetic_transfer_complete'])
+        for side in PACKAGES:
+            self.assertEqual(r['page_models'][side]['confirmed_pages'],0)
+            self.assertTrue(r['page_models'][side]['simulated_readback_verified'])
+        self.assertEqual(len(r['modeled_prefix']),len(queue('transfer','left')))
+
+    def test_unknown_workspace_stops(self):
+        r=model(PACKAGES,HASHES,'left',scenarios={'left':'erased','right':'unknown'})
+        self.assertFalse(r['synthetic_transfer_complete'])
+        self.assertEqual(r['failed_stage']['reason'],'unknown_synthetic_workspace')
+        self.assertEqual(r['synthetic_integrity_sides'],['left'])
+        self.assertIsNone(r['hypothetical_post_transfer_handler'])
+        self.assertEqual(r['automatic_retries'],0)
+
+    def test_filesystem_branch_is_not_full_update(self):
+        r=model(PACKAGES,HASHES,'left',needs_filesystem=True)
+        self.assertTrue(r['synthetic_transfer_complete'])
+        self.assertIn('progress:partner=50',r['hypothetical_post_transfer_handler']['abstract_effects'])
+        self.assertFalse(r['filesystem_transfer_modeled'])
+        self.assertFalse(r['activation_verified'])
+
+    def test_readback_failure_never_marks_failed_side(self):
+        r=model(PACKAGES,HASHES,'left',program_fault_side='right')
+        self.assertFalse(r['synthetic_transfer_complete'])
+        self.assertEqual(r['failed_stage']['stage'],'program')
+        self.assertNotIn('right',r['synthetic_marker_sides'])
+        self.assertIsNone(r['hypothetical_post_transfer_handler'])
+
+    def test_interruption_even_at_last_query_withholds_completion(self):
+        n=len(queue('transfer','left'))
+        r=model(PACKAGES,HASHES,'left',interrupt_at=n)
+        self.assertEqual(len(r['modeled_prefix']),n-1)
+        self.assertFalse(r['synthetic_transfer_complete'])
+        self.assertIsNone(r['hypothetical_post_transfer_handler'])
+
+    def test_bad_inputs(self):
+        for kw in (dict(interrupt_at=0),dict(interrupt_at=True),
+                   dict(program_fault_side='partner'),dict(needs_filesystem=1),
+                   dict(scenarios={'left':'erased'})):
+            with self.assertRaises(ValueError):
+                model(PACKAGES,HASHES,'left',**kw)
+        with self.assertRaises(ValueError):
+            model(PACKAGES,dict(HASHES,left='0'*64),'left')
+
+    def test_matrix(self):
+        self.assertEqual(exercise(),dict(cases=216,synthetic_transfer_complete=64,stopped=152,
+                                         flash_allowed=False))
+
+    def test_union_pins(self):
+        self.assertEqual(len(merged_pins()),49)
+        with patch('airreps.ex1562_lab.settings.PINS',
+                   {next(iter(merged_pins())):'0'*64}):
+            with self.assertRaisesRegex(ValueError,'Conflicting'):
+                merged_pins()
+
+    def test_self_test_cli_never_loads_apk(self):
+        with patch('sys.argv',['ex1562-lab','--self-test']),patch('builtins.print'),patch(
+                'airreps.ex1562_lab.exercise',return_value={'cases':216}),patch(
+                'airreps.ex1562_lab.factory.source_check') as verify:
+            self.assertEqual(main(),0)
+            verify.assert_not_called()
