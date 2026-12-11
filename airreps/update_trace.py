@@ -15,7 +15,8 @@ import sys
 from airreps.airreps_fota import require
 from airreps.race_capture import Stream,header,MAX_INPUT,MAX_CHUNK,MAX_RECORDS,MAX_FRAMES
 from airreps import modern_control as control,modern_response as response
-from airreps.fota_codec import decode_page
+from airreps.fota_codec import decode_page,padded_package,PAGE,BLANK
+from airreps.workspace_status import START,LENGTH
 
 CONTROL_IDS={v[0]:k for k,v in control.PROFILE_1562.items()}
 
@@ -31,9 +32,11 @@ def profile(raw):
         inner=raw
     stage=CONTROL_IDS.get(cid)
     address=None
+    page_digest=None
     if cid==0x0402:
         stage='program'
-        address,_=decode_page(raw,partner=partner)
+        address,data=decode_page(raw,partner=partner)
+        page_digest=hashlib.sha256(data).hexdigest()
     elif cid==0x0404:
         stage='erase'
         require(len(inner)==17,'Unexpected erase request size')
@@ -43,7 +46,7 @@ def profile(raw):
         control.decode(raw,stage,partner=partner)
     else:
         return None
-    return dict(stage=stage,partner=partner,address=address)
+    return dict(stage=stage,partner=partner,address=address,page_sha256=page_digest)
 
 
 def analyze(records):
@@ -64,7 +67,8 @@ def analyze(records):
             results.append(dict(request_frame=p['index'],response_frame=index,
                           stage=x['stage'],route='relay' if x['partner'] else 'direct',
                           address=hex(x['address']) if x['address'] is not None else None,
-                          outcome=outcome,status=status,detail=detail))
+                          outcome=outcome,status=status,detail=detail,
+                          **({'page_sha256':x['page_sha256']} if x['stage']=='program' else {})))
             counts[(x['stage'],outcome)]+=1
         pending=None
     for i,entry in enumerate(records,1):
@@ -141,14 +145,69 @@ def analyze(records):
                 automatic_retry_allowed=False,recovery_verified=False,flash_allowed=False)
 
 
+
+def compare_candidate(report,packages,agent):
+    """Compare retained request digests, not flash contents or write effects."""
+    require(agent in ('left','right') and set(packages)=={'left','right'},'Explicit agent side and both packages required')
+    result={}
+    for side in ('left','right'):
+        target=padded_package(packages[side])
+        expected={START+i:hashlib.sha256(target[i:i+PAGE]).hexdigest()
+                  for i in range(0,len(target),PAGE)}
+        nonblank={START+i for i in range(0,len(target),PAGE) if target[i:i+PAGE]!=BLANK}
+        route='direct' if side==agent else 'relay'
+        matching=set()
+        zero_reply=set()
+        mismatches=[]
+        attempts=Counter()
+        blank_writes=0
+        for x in report['exchanges']:
+            if x['stage']!='program' or x['route']!=route:
+                continue
+            address=int(x['address'],16)
+            attempts[address]+=1
+            if address not in expected or x['page_sha256']!=expected[address]:
+                mismatches.append(dict(request_frame=x['request_frame'],address=x['address'],
+                                       reason='outside_padded_package' if address not in expected else 'payload_digest_mismatch'))
+                continue
+            matching.add(address)
+            if address not in nonblank:
+                blank_writes+=1
+            if x['outcome']=='zero_status_fixture_match':
+                zero_reply.add(address)
+        result[side]=dict(route=route,expected_nonblank_pages=len(nonblank),
+                          observed_program_requests=sum(attempts.values()),
+                          distinct_requested_addresses=len(attempts),
+                          matching_nonblank_pages=len(nonblank & matching),
+                          matching_nonblank_pages_with_zero_fixture_reply=len(nonblank & zero_reply),
+                          missing_nonblank_pages=len(nonblank-matching),
+                          missing_nonblank_addresses=[hex(a) for a in sorted(nonblank-matching)],
+                          duplicate_request_count=sum(n-1 for n in attempts.values()),
+                          matching_blank_page_requests=blank_writes,
+                          mismatches=mismatches,
+                          all_nonblank_payloads_observed=nonblank<=matching and not mismatches,
+                          all_nonblank_payloads_with_zero_fixture_reply=nonblank<=zero_reply and not mismatches,
+                          device_contents_verified=False)
+    return dict(scope='retained_program_request_payload_comparison',agent_side_assumed=agent,
+                physical_route_mapping_verified=False,sides=result,
+                package_sha256={s:hashlib.sha256(packages[s]).hexdigest() for s in packages},
+                device_effect_verified=False,post_program_integrity_verified=False,
+                activation_verified=False,resume_allowed=False,flash_allowed=False)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('capture',type=Path,help='One connection, RACE JSONL chunks')
     p.add_argument('--apk',type=Path,help='Optional exact BullSuper APK source-pin validation')
     for name in ('connection','tx-handle','rx-handle'):
         p.add_argument('--'+name,type=lambda s:int(s,0),help='Explicit selected btsnoop connection/ATT handles')
+    p.add_argument('--left',type=Path,help='Pinned left .153 package for payload comparison')
+    p.add_argument('--right',type=Path,help='Pinned right .153 package for payload comparison')
+    p.add_argument('--agent-side',choices=('left','right'),help='Explicit assumed physical Agent side in this capture')
     a=p.parse_args()
     try:
+        candidate=(a.left,a.right,a.agent_side)
+        require(all(x is None for x in candidate) or all(x is not None for x in candidate),'Provide --left, --right and --agent-side together')
         selection=(a.connection,a.tx_handle,a.rx_handle)
         require(all(x is None for x in selection) or all(x is not None for x in selection),'Provide all three btsnoop selectors')
         if a.connection is not None:
@@ -166,6 +225,16 @@ def main():
             r=analyze(json.loads(line) for line in raw.splitlines())
             r['source']='race_jsonl'
         r['capture_sha256']=hashlib.sha256(raw).hexdigest()
+        if a.left is not None:
+            from airreps.firmware_check import check
+            checked=check(a.left,a.right)
+            require(checked['target']=='V310.6.505.153','Only .153 candidate supported')
+            packages={}
+            for side,path in (('left',a.left),('right',a.right)):
+                with path.open('rb') as f:
+                    packages[side]=f.read(LENGTH+1)
+                require(hashlib.sha256(packages[side]).hexdigest()==checked['package_sha256'][side],'Candidate changed during capture review')
+            r['candidate_payload_comparison']=compare_candidate(r,packages,a.agent_side)
         if a.apk:
             from airreps.ex1562_lab import verify_source_only
             r['source_evidence']=verify_source_only(a.apk)
