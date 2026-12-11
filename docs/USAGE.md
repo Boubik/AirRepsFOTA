@@ -223,3 +223,8 @@ The offline fota-plan output includes integrated_replay for each role assignment
 ### Fixed control request profiles (0.36.0)
 
 The offline fota-plan integrated_replay report now contains control_replays with stage/route, request size/hash and synthetic confirmation result. Seven legacy control request profiles were extracted from the old SDK. Responses are deliberately synthetic, including the different CommitRelay type. No raw command export or live dispatch. A control failure stops the simulation; a second commit failure after the first simulated commit requires reconciliation rather than retry.
+
+
+### Offline stage journals (0.40.0)
+
+Use the existing `fota-plan` command with `--journal-dir NEW_DIRECTORY` to create a new private directory containing `left-agent.jsonl` and `right-agent.jsonl` for the two nominal synthetic replays. Existing directories/files are never overwritten. Inspect a retained journal with `python -m airreps journal-inspect NEW_DIRECTORY/left-agent.jsonl`. A crash may leave only a subset of the expected files. Inspection checks the retained record chain and queue order, reports incomplete stages and confirmed synthetic commits, and never resumes. A torn final record is rejected rather than repaired. SHA-256 chaining is not authentication and cannot detect deletion of a whole valid suffix. This is a single-writer local filesystem diagnostic, not a live FOTA journal or recovery mechanism. No raw firmware bytes or hardware identifiers are recorded.
