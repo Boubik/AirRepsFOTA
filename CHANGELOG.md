@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.28.0
+
+- Add offline firmware-diff for verified original section ZIPs and pinned .153/.190 packages. Report identical and changed bytes, differing 4 KiB blocks, uncovered candidate tails, and original left/right differences without exporting raw contents.
+- Record completed hardware audit and static inspection of the user-supplied 2020 AB1562_UT APK. No live firmware update operations added.
+
 ## 0.27.0
 
 - Record complete 501-block target backup and successful dual-route battery query on hardware. The identity sector is additional; recovery is not demonstrated.

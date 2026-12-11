@@ -15,6 +15,7 @@ COMMANDS = {
     'probe': ('airreps_fota', 'Read both earbud identities and firmware versions'),
     'battery': ('telemetry', 'Experimental battery query'),
     'fota-info': ('fota_info', 'Read FOTA information and experimental TWS/battery telemetry'),
+    'firmware-diff': ('firmware_diff', 'Compare original audited sections with candidate firmware offline'),
     'firmware-check': ('firmware_check', 'Verify candidate packages against pinned public hashes'),
     'audit': ('backup_audit', 'Audit local backup against firmware pair'),
     'inspect': ('airreps_fota', 'Inspect a local firmware package'),

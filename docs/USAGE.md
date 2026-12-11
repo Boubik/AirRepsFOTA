@@ -172,3 +172,12 @@ After backup has stopped, run firmware-check with the original .153 left/right f
 The complete command starts with python -m airreps firmware-check LEFT RIGHT. Export requires the complete 501-block backup plus identity reference, successful pinned catalog check and audit, and a new ZIP destination. The archive contains original target-section bytes for both earbuds, a manifest with addresses and SHA-256, and no padding for missing flash regions. On POSIX the temporary/archive file is private (0600). The filesystem must support hard links for exclusive publication. Keep the archive private and retain a separate copy of the original checkpoint directories. The archive is not an installable firmware package or proven recovery image.
 
 For repeated Partner relay rejection, the tested pair recovered after about a minute with both buds in the closed case on charge, then reopening during scan. Do not alter case or power during a live transfer. The new FOTA info logs each individual battery route and its following identity check.
+
+
+## Offline original firmware comparison (0.28.0)
+
+```sh
+python -m airreps firmware-diff backups/S505-original-target-sections.zip LEFT_PACKAGE RIGHT_PACKAGE
+```
+
+Use the original .153 or .190 filenames. Reports include equal/changed bytes, differing 4 KiB blocks, uncovered tails and left/right differences. No BLE access, raw byte output or update commands. Absolute-offset differences can overstate semantic changes when code moves; an identical section is not permission to skip a stage in the device's actual update protocol.
