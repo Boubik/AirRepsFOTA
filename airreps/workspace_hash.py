@@ -20,6 +20,8 @@ HASH_ID = b'\x31\x04'
 BLANK_SHA = hashlib.sha256(b'\xff'*SECTOR).hexdigest()
 LARGE_SAMPLE = 4*SECTOR
 WIDE_SAMPLE = 16*SECTOR
+MAX_MAP_BATCH = 14
+DEFAULT_MAP_BATCH = 10
 WINDOWS = tuple(range(START,START+LENGTH-WIDE_SAMPLE+1,WIDE_SAMPLE)) + (START+LENGTH-WIDE_SAMPLE,)
 
 
@@ -193,7 +195,7 @@ async def sample(client, timeout, refs, initial, sides, root, *, length=SECTOR):
 
 
 
-async def scan_workspace(client, timeout, refs, initial, sides, calibration, *, progress_root=None, batch_limit=6):
+async def scan_workspace(client, timeout, refs, initial, sides, calibration, *, progress_root=None, batch_limit=DEFAULT_MAP_BATCH):
     """Repeated bounded digest coverage, not an independent raw flash read."""
     require(set(sides)=={'left','right'} and set(initial[0])==set(sides),
             'Expected both physical sides')
@@ -245,7 +247,7 @@ async def scan_workspace(client, timeout, refs, initial, sides, calibration, *, 
 
 async def scan_batch(client,timeout,refs,initial,sides,calibration,root,limit):
     from airreps.workspace_map_progress import MapProgress
-    require(type(limit) is int and 1<=limit<=6,'Invalid workspace batch limit')
+    require(type(limit) is int and 1<=limit<=MAX_MAP_BATCH,'Invalid workspace batch limit')
     progress=MapProgress(root,refs,sides,WINDOWS,WIDE_SAMPLE)
     # Recheck both calibration anchors before appending any observation.
     for side in initial[0]:
