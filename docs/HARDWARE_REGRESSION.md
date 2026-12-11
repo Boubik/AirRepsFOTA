@@ -126,3 +126,8 @@ python -m airreps recovery-review ORIGINAL_BASELINE_BUNDLE after-1.json after-2.
 ```
 
 These commands can also be tested on the unchanged pair; expect consistent original version labels if the reported metadata/layout/state remain consistent. An absent peer or unresponsive device is an unresolved observation, not a reason to try arbitrary reset or bootloader requests. No recovery or firmware update command is authorized. Do not supply a guessed candidate version label. Different captures alone do not prove physical pair identity or freshness.
+
+
+## Source-only precheck (0.62.0)
+
+Run `python -m airreps ex1562-lab --source-only BullSuper.apk` locally with the exact private research APK before the file-backed qualification. This validates the repository parser's source pins without needing any of the original firmware inputs. It is not an update or a recovery test. As of 0.62.0, an incomplete `probe` has a nonzero exit status and preserves its JSON output; retain it and stop the checklist on failure. Do not use a guessed header, device reset, or a firmware write to test the static findings.
