@@ -1,0 +1,119 @@
+"""Offline-only post-interruption evidence classification.
+
+All identities, session IDs, installed-version labels and workspace samples
+here are synthetic. Nothing in this module authorizes a device operation,
+interprets a real FOTA state value, or proves a recovery path.
+"""
+from dataclasses import dataclass
+import hashlib
+
+from airreps.airreps_fota import require
+from airreps.fota_codec import padded_package
+from airreps.workspace_compare import ERASED
+from airreps.workspace_status import SECTOR
+
+SIDES=('left','right')
+VERSIONS=('original','candidate','other','unknown')
+
+
+@dataclass(frozen=True)
+class Sample:
+    session: str
+    identity: str
+    side: str
+    role: str
+    version: str
+    workspace: bytes | None
+
+
+def classify_workspace(package, snapshot):
+    """Classify bytes without simulating any erase or program operation."""
+    target=padded_package(package)
+    counts=dict(matching=0,erased=0,other=0,unknown=0)
+    if snapshot is None:
+        counts['unknown']=len(target)//SECTOR
+    else:
+        require(isinstance(snapshot,bytes) and len(snapshot)==len(target),
+                'Invalid synthetic workspace sample')
+        for i in range(0,len(target),SECTOR):
+            current=snapshot[i:i+SECTOR]
+            if current==target[i:i+SECTOR]:
+                counts['matching']+=1
+            elif current==ERASED:
+                counts['erased']+=1
+            else:
+                counts['other']+=1
+    return dict(**counts,all_target_bytes_match=counts['matching']==len(target)//SECTOR)
+
+
+def assess(packages, hashes, identities, previous, first, second):
+    """Require two consistent synthetic observations after a failed replay.
+
+    A changed Agent is acceptable only between the old and new sessions.
+    A role change between observations, missing peer, or stale session is
+    not sufficient evidence. No claim of live freshness is made.
+    """
+    from airreps.fota_plan import queue
+    require(set(packages)==set(hashes)==set(identities)==set(SIDES),
+            'Expected two physical sides')
+    require(all(isinstance(v,str) and v for v in identities.values())
+            and len(set(identities.values()))==2, 'Invalid synthetic reference identities')
+    for side in SIDES:
+        require(hashlib.sha256(packages[side]).hexdigest()==hashes[side],
+                'Synthetic package mismatch')
+    require(previous.get('simulation_complete') is False
+            and previous.get('actual_device_verified') is False
+            and previous.get('flash_allowed') is False
+            and previous.get('agent') in SIDES, 'Expected interrupted synthetic replay')
+    steps=queue(previous['agent'])
+    n=previous.get('stages_confirmed')
+    require(type(n) is int and 0<=n<len(steps), 'Invalid confirmed stage prefix')
+    step=steps[n]
+    require(previous.get('failure_stage')==dict(side=step['side'],stage=step['stage']),
+            'Failure stage differs from synthetic queue')
+    commits=[s['side'] for s in steps[:n] if s['stage']=='commit']
+    require(previous.get('simulated_commits')==commits,'Invalid confirmed commit prefix')
+    result=dict(source='synthetic_reconciliation_only',observations_consistent=False,
+                agent_changed=None,prior_confirmed_commits=commits,
+                prior_commit_outcome_ambiguous=step['stage']=='commit',
+                sides={},classification='insufficient_evidence',
+                live_transaction_verified=False,recovery_verified=False,
+                resume_verified=False,flash_allowed=False,automatic_retries=0)
+    for group in (first,second):
+        if not isinstance(group,(tuple,list)) or len(group)!=2 or not all(
+                isinstance(s,Sample) for s in group):
+            return dict(result,reason='missing_or_invalid_pair')
+        if {s.side for s in group}!=set(SIDES) or {s.role for s in group}!={'agent','partner'}:
+            return dict(result,reason='invalid_role_binding')
+        if any(s.identity!=identities[s.side] for s in group):
+            return dict(result,reason='identity_mismatch')
+        if any(s.version not in VERSIONS for s in group):
+            return dict(result,reason='invalid_version_label')
+        if len({s.session for s in group})!=1 or not all(
+                isinstance(s.session,str) and s.session and s.session!='integrated-model' for s in group):
+            return dict(result,reason='invalid_or_stale_session')
+    a={s.side:s for s in first}
+    b={s.side:s for s in second}
+    if a!=b:
+        return dict(result,reason='observations_changed')
+    agent=next(s.side for s in second if s.role=='agent')
+    result.update(observations_consistent=True,agent_changed=agent!=previous['agent'])
+    for side in SIDES:
+        result['sides'][side]=dict(version_label=b[side].version,
+                                   workspace=classify_workspace(packages[side],b[side].workspace))
+    versions={s.version for s in second}
+    if 'unknown' in versions or any(s.workspace is None for s in second):
+        classification='incomplete_observations'
+    elif 'other' in versions:
+        classification='unexpected_version'
+    elif len(versions)>1:
+        classification='mixed_versions'
+    elif versions=={'candidate'}:
+        classification='both_candidate_labels_observed'
+    elif step['stage']=='commit' or commits:
+        classification='commit_outcome_unresolved'
+    elif all(v['workspace']['all_target_bytes_match'] for v in result['sides'].values()):
+        classification='both_workspaces_match_original_version_labels'
+    else:
+        classification='original_version_labels_workspace_not_matching'
+    return dict(result,classification=classification,reason='manual_review_required')
