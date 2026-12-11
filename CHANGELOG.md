@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.51.0
+
+- Analyze user-supplied BullSuper (19 valid DEX entries) and the exact prior AB1562_UT APK; document actual 1562 SDK differences, notably state-driven completion in BullSuper versus the 2020 inline commit queue.
+- Add sdk-compare with explicit 1562 namespace selection, normalized symbolic call-list comparison and focused state/orchestration methods. Strict DEX defaults preserved; the special legacy path requires exact pinned APK and DEX SHA-256 and matching Adler-32 despite known SHA-1 discrepancy. Five regression tests. No new live commands or modern update permission.
+
 ## 0.50.0
 
 - Add apk-survey for protected APK container metadata, DEX checksum status and bounded global resource text hints. Strict executable DEX inventory remains unchanged. Four synthetic regression tests.
