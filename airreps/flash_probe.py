@@ -2,6 +2,7 @@
 """Experimental fixed-page flash read; no erase, program, or update commands."""
 import argparse
 import asyncio
+from airreps.outbound_policy import send_readonly
 from contextlib import suppress
 import hashlib
 import json
@@ -65,7 +66,7 @@ async def read_page(client, timeout):
     await asyncio.wait_for(client.start_notify(rx, notify), timeout)
     try:
         require(client.is_connected, 'Disconnected before read')
-        await asyncio.wait_for(client.write_gatt_char(tx, READ_REQUEST, response=True), timeout)
+        await asyncio.wait_for(send_readonly(client, tx, READ_REQUEST), timeout)
 
         async def receive():
             while True:
