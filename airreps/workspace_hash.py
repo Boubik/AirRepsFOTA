@@ -123,6 +123,7 @@ async def sample(client, timeout, refs, initial, sides, root):
     for side in sides:
         workspace_record(sides[side]['candidate_partitions'])
     results={}
+    logging.info('Hash experiment: 6 queries total (calibration + two workspace samples per side), with identity checks')
     for i,side in enumerate(initial[0]):
         partner=bool(i)
         records=sides[side]['candidate_partitions']
@@ -133,19 +134,24 @@ async def sample(client, timeout, refs, initial, sides, root):
         expected=manifest['sha256'][side]
         require(hashlib.sha256(live).hexdigest()==expected,'Live calibration bytes differ from checkpoint')
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after calibration read')
+        logging.info('Hash %d/6: %s calibration SHA-256',3*i+1,side)
         digest=await read_hash(client,timeout,records,CALIBRATION,partner=partner)
         require(digest==expected,'Device hash differs from independently read sector')
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after calibration hash')
         logging.info('Hash calibration passed: %s; sampling workspace first sector twice',side)
+        logging.info('Hash %d/6: %s workspace sample 1/2',3*i+2,side)
         first=await read_hash(client,timeout,records,START,partner=partner)
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed between hash samples')
+        logging.info('Hash %d/6: %s workspace sample 2/2',3*i+3,side)
         second=await read_hash(client,timeout,records,START,partner=partner)
         require(first==second,'Workspace hash samples differ')
+        logging.info('Hash %d/6: both samples match for %s; verifying identity',3*i+3,side)
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after workspace hash')
         results[side]=dict(role='partner' if partner else 'agent',calibration_address=hex(CALIBRATION),
                            calibration_matches_checkpoint_and_live_read=True,
                            sampled_address=hex(START),sampled_length=SECTOR,
                            workspace_sha256=first,repeat_matches=True,matches_erased_digest=first==BLANK_SHA)
+    logging.info('Hash 6/6: both calibrations and repeated samples verified; final pair binding still required')
     return dict(sides=results,calibration_verified=True,route_binding_verified=False,
                 workspace_independent_readback_verified=False,workspace_complete=False,
                 resume_verified=False,flash_allowed=False)
