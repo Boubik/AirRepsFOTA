@@ -2,6 +2,7 @@
 """Read-only S505 identity-sector backup; no erase, write, or restore."""
 import argparse
 import asyncio
+from airreps.outbound_policy import send_readonly
 import hashlib
 import json
 import logging
@@ -169,7 +170,7 @@ async def read_pass(client, timeout, partner, *, addresses=ADDRESSES, pilot=Fals
             received = 0
             phase = 'write acknowledgement'
             try:
-                await asyncio.wait_for(client.write_gatt_char(tx, request(address, partner, pilot=pilot, extended=extended, pages=chunk_pages, fast=fast, large=large), response=True), timeout)
+                await asyncio.wait_for(send_readonly(client, tx, request(address, partner, pilot=pilot, extended=extended, pages=chunk_pages, fast=fast, large=large)), timeout)
                 phase = 'response'
                 pages.append(await asyncio.wait_for(receive(address), timeout))
             except TimeoutError as exc:
