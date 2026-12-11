@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -113,6 +114,17 @@ def validate_complete(reports):
                 all(type(c.get(k)) is int and 0<=c[k]<=100
                     for k in ('agent_role_0_percent','partner_role_0_percent')),
                 'Invalid link cycle')
+    timing=link.get('operation_timing')
+    expected_counts=dict(initial_binding=1,destinations=n,battery_agent=n,
+                         binding_after_agent=n,battery_partner=n,binding_after_partner=n)
+    require(isinstance(timing,dict) and set(timing)==set(expected_counts),'Incomplete operation timings')
+    for name,count in expected_counts.items():
+        t=timing[name]
+        require(isinstance(t,dict) and type(t.get('count')) is int and t['count']==count,
+                'Invalid operation timing count')
+        values=[t.get(k) for k in ('minimum_ms','median_ms','maximum_ms')]
+        require(all(type(v) in (int,float) and math.isfinite(v) and v>=0 for v in values)
+                and values==sorted(values),'Invalid operation timing range')
     return refs
 
 
@@ -121,7 +133,9 @@ def inspect(root):
     require(root.is_dir() and not root.is_symlink(),'Invalid diagnostic directory')
     manifest,_=read_json(root/'manifest.json')
     require(manifest.get('format')==FORMAT and manifest.get('flash_allowed') is False
-            and type(manifest.get('complete')) is bool,'Invalid diagnostic manifest')
+            and type(manifest.get('complete')) is bool and
+            ((manifest.get('error') is None) if manifest['complete'] else
+             isinstance(manifest.get('error'),str)), 'Invalid diagnostic manifest')
     entries=manifest.get('files')
     require(isinstance(entries,dict) and set(entries)==set(FILES),'Unexpected manifest files')
     require({p.name for p in root.iterdir()}==set(FILES)|{'manifest.json'},'Unexpected bundle directory contents')
