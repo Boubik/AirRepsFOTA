@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,8 +23,7 @@ class ExtendedTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError): request(addr, True, pilot=True)
 
     def test_plan_matches_private_package(self):
-        root = Path(os.environ.get('FOTA_FIXTURES', 'fixtures'))
-        path = next(root.rglob('*153_left_FotaPackage.bin'), None)
+        path = firmware_fixture('153','left')
         if not path: self.skipTest('Private package unavailable')
         sections = inspect(path)['sections'][1:]
         self.assertEqual(TARGET_BLOCKS, tuple(a for s in sections for a in range(s['destination'], s['destination']+s['size'], SIZE)))
