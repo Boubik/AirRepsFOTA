@@ -48,14 +48,11 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(r['literal_catalog_candidates'],[])
 
     def test_invalid_targets_and_fallthrough(self):
-        for units in ((0x0128,0x0013,0x1c04,0x000e), # valid branch to 1, excluded below
-                      (0x0228,0x0013,0x1c04,0x000e),
+        for units in ((0x0228,0x0013,0x1c04,0x000e),
                       (0x7f28,),
                       (0x002b,4,0,0x000e),
                       (0x0013,0x1c04),
                       (0x0026,4,0,0x000e,0x0100,0,0,0)):
-            if units[0]==0x0128:
-                continue
             with self.subTest(units=units),self.assertRaises(ValueError):
                 flow(*units)
 
