@@ -3,13 +3,13 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 from airreps.airreps_fota import inspect, pair, decode_build, RaceFrames
 
 class Tests(unittest.TestCase):
     def setUp(self):
-        root = Path(os.environ.get('FOTA_FIXTURES', 'fixtures'))
-        self.left = next(root.rglob('*190_left_FotaPackage.bin'), None)
-        self.right = next(root.rglob('*190_right_FotaPackage.bin'), None)
+        self.left = firmware_fixture('190','left')
+        self.right = firmware_fixture('190','right')
     def fixtures(self):
         if not self.left or not self.right: self.skipTest('Original firmware fixtures not present')
     def test_pair(self):
