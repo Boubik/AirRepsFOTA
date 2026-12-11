@@ -90,7 +90,7 @@ def new_report():
                 fota_state_ready_verified=False, recovery_verified=False, flash_allowed=False)
 
 
-async def collect(client, timeout, refs, report, *, initial=None, workspace=False, hash_root=None):
+async def collect(client, timeout, refs, report, *, initial=None, workspace=False, hash_root=None, raw_queries=None):
     report['phase'] = 'initial_binding'
     logging.info('Checking both live identities against the local backup')
     if initial is None:
@@ -101,7 +101,10 @@ async def collect(client, timeout, refs, report, *, initial=None, workspace=Fals
     report['available_destinations'] = await read_destinations(client, timeout)
     logging.info('Reading FOTA identity, version, partition and state information')
     report['phase'] = 'fota_queries'
-    report['sides'] = summarize_queries(await session(client, TWS_SEQUENCE, timeout), initial)
+    queries = await session(client, TWS_SEQUENCE, timeout)
+    if raw_queries is not None:
+        raw_queries.update(queries=queries,flash_allowed=False)
+    report['sides'] = summarize_queries(queries, initial)
     logging.info('Reading battery role 0 on Agent and Partner twice (sensor mapping unverified)')
     levels, remote = [], []
     report['battery'] = dict(role_0_percent_samples=levels, partner_role_0_percent_samples=remote,
