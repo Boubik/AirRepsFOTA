@@ -439,6 +439,13 @@ def journaled_nominal_runs(packages,hashes,snapshots,root):
     if root is not None:
         root=Path(root)
         root.mkdir(mode=0o700,exist_ok=False)
+        import os
+        if hasattr(os,'O_DIRECTORY'):
+            fd=os.open(root.parent,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
     return [virtual_update.run(packages,hashes,snapshots,agent,commit=True,
                 journal_path=root/f'agent-{agent}.jsonl' if root is not None else None)
             for agent in SIDES]
