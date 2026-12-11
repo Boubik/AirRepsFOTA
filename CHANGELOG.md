@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.63.0
+
+- Implement an offline BullSuper AB1562 nominal firmware control request codec for seven stages, direct and relay. Twelve shared one-record fixture requests match the legacy codec; detach/reset is distinct. Bind 17 additional constructor/generator pins (112 total). Integrated transfer and activation prefix rows validate and record request digests, never send them. Modern response bodies, actual partition selection and device acceptance remain unverified.
+- Extend recovery-review with optional comparison of two validated .23 target-section archives, bound to the sealed baseline identity. Compare all eight sections byte for byte, reject corrupt or wrong-reference evidence and report changed blocks. A matching archive is not proof of live restoration or full-flash coverage. Eight new regression tests. No live write permission.
+
 ## 0.62.0
 
 - Trace AB1562 stage serialization in the supplied BullSuper primary DEX: FotaStage.getData and the inner relay constructor use RacePacket.getRaw, not the alternate shared FOTA-mode serializer. Pin nine additional framing/scheduler methods (95 total). Add APK-only verification mode to ex1562-lab without private firmware inputs.
