@@ -17,7 +17,7 @@ from airreps.flash_probe import probe
 from airreps.range_backup import BLOCKS, TARGET_BLOCKS, check_block, reference, run, bind, SIZE
 from airreps.sector_backup import RelayReadinessError
 from airreps.audio_keepalive import audio_keepalive
-from airreps.devices import choose
+from airreps.devices import choose,bluetooth_unavailable
 from airreps.shutdown import StopRequest
 
 
@@ -61,6 +61,8 @@ def progress(root, refs, *, extended=False):
 
 
 def recoverable(exc):
+    if bluetooth_unavailable(exc):
+        return False
     # Narrow exception: exact observed NACK on the read-only identity relay.
     if isinstance(exc, RelayReadinessError):
         return True
