@@ -29,6 +29,7 @@ COMMANDS = {
     'bullsuper-state': ('bullsuper_states', 'Inspect hypothetical pinned BullSuper state-handler effects offline'),
     'sdk-compare': ('sdk_compare', 'Compare pinned legacy and candidate 1562 SDK namespaces offline'),
     'apk-compare': ('apk_compare', 'Compare two APK inventories offline'),
+    'capture-survey': ('capture_survey', 'Find RACE handle candidates in an existing btsnoop log or Android bugreport'),
     'btsnoop-inspect': ('btsnoop_import', 'Analyze selected ACL/ATT traffic in HCI UART capture'),
     'apk-survey': ('apk_survey', 'Survey protected APK metadata and resource text offline'),
     'apk-inventory': ('apk_inventory', 'Inspect APK DEX class inventory offline'),
