@@ -188,3 +188,8 @@ Use the original .153 or .190 filenames. Reports include equal/changed bytes, di
 Offline: `python -m airreps fota-plan backups/S505-original-target-sections.zip LEFT_PACKAGE RIGHT_PACKAGE`. Use original .153 package names. Both role assignments and failure at each legacy queue boundary are simulated. No device access. A successful simulation is not authorization to update.
 
 Live read-only: `python -m airreps fota-info --workspace`. This additionally asks both sides for the candidate workspace erase-status bitmap (0x0433, derived from the supplied 2020 SDK). It does not erase anything. Unexpected response, partition map, ACK or role fails closed. Normal fota-info remains unchanged. No modern bitmap semantics or update readiness implied.
+
+
+### Offline page codec (0.30.0)
+
+The same fota-plan command now includes offline_page_roundtrip for both routes of each physical package. It models one 256-byte page per request, checks CRC and framing, reconstructs the original package in simulated erased memory, and reports request byte counts and stream hashes. No device access, actual flash operations, or raw command export. The actual workspace must not be presumed erased.

@@ -9,6 +9,7 @@ from airreps.airreps_fota import require
 from airreps.firmware_check import check
 from airreps.firmware_diff import load_original, LAYOUT
 from airreps.workspace_status import START, LENGTH, SECTOR
+from airreps.fota_codec import roundtrip
 
 APK_SHA256 = '33c30b01384b1c7c9e0de8022dd1de6af58a2da453eb9704058c0b7b6455209b'
 SIDES=('left','right')
@@ -104,7 +105,8 @@ def build(archive,left,right):
         details[side]=dict(package_sha256=digest(data),package_bytes=len(data),
                            simulated_padded_bytes=padded,sectors=padded//SECTOR,
                            pages_256=padded//256,capacity_after_padding=LENGTH-padded,
-                           original_coverage_bytes=sum(len(b) for b in original[side].values()))
+                           original_coverage_bytes=sum(len(b) for b in original[side].values()),
+                           offline_page_roundtrip=[roundtrip(data),roundtrip(data,partner=True)])
     scenarios=[]
     for agent in SIDES:
         steps=queue(agent)
@@ -125,7 +127,7 @@ def build(archive,left,right):
                 target_coverage_complete=True,actual_workspace_contents_verified=False,
                 upgrade_path_verified=False,transaction_verified=False,recovery_verified=False,
                 flash_allowed=False,
-                limitations=['2020 SDK queue model, not a wire-level implementation or a firmware emulator',
+                limitations=['2020 SDK queue model plus offline page frame codec, not a complete wire-level updater or firmware emulator',
                              'Live update branch, partial-skip behavior and state transitions not verified on S505',
                              'Padding and staging are simulated only; no BLE connection or device operation',
                              'No automatic resume after an ambiguous commit'])

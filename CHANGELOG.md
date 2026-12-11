@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.30.0
+
+- Derive legacy 256-byte page serialization and CRC8 from the supplied AB1562_UT bytecode. Add bounded offline page encoder/decoder and simulated erased-workspace reconstruction for direct and relayed routes.
+- Extend fota-plan with real package round-trip statistics and stream hashes. No live programming, flash activation, or raw packet export.
+- Add six regression tests for known CRC vectors, exact frames, corrupted data, workspace bounds and original package fixtures.
+- v0.29.1 CI passed. Modern S505 write compatibility and recovery are still unverified.
+
 ## 0.29.1
 
 - Correct synthetic firmware-diff identity marker (missing +); fixed-size sector test fixture now matches the supported format. No runtime change.
