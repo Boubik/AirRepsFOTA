@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.43.0
+
+- Add bounded single-session read-only link-check with repeated identity bindings, destination queries, role-0 battery readings and per-operation latency summaries. Stop on interruption or binding change without reconnecting.
+- Add combined-preflight to independently validate captured probe replies, pinned firmware hashes and original section archive, cross-check diagnostics and report exact uncovered target ranges and padded staging fit. No update permission.
+- Retain reference identity digests in successful private fota-info reports for archive binding. Add 11 regression tests and a deferred hardware regression checklist.
+
 ## 0.42.0
 
 - Centralize all eight existing live RACE send sites behind an independent exact-frame read-only policy: validate characteristic, direct/relay envelope, fixed query payloads, bounded storage reads and fixed workspace samples. Reject unknown or mutating frames before transport.
