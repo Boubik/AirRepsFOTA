@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 import sys
 import tempfile
 import types
@@ -33,8 +34,7 @@ class NextTests(unittest.IsolatedAsyncioTestCase):
         c=FakeClient({REQUEST:bytes.fromhex('055d0500d60c000064')})
         with self.assertRaises(TimeoutError): await read_battery(c,.01)
     async def test_partial_audit(self):
-        fixtures=Path(os.environ.get('FOTA_FIXTURES','fixtures'))
-        l=next(fixtures.rglob('*153_left_FotaPackage.bin'),None); r=next(fixtures.rglob('*153_right_FotaPackage.bin'),None)
+        l=firmware_fixture('153','left'); r=firmware_fixture('153','right')
         if not l or not r: self.skipTest('Private packages unavailable')
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); images,m=await capture(fake(),.5); save(root/'ref',images,m)
