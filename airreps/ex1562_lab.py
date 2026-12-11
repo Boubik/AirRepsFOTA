@@ -321,8 +321,53 @@ def exercise_storage_faults():
     return dict(cases=cases,stopped=cases,automatic_retries=0,flash_allowed=False)
 
 
+
+def qualify_bundle(bundle,archive,left,right,checked):
+    """Cross-check retained same-session evidence; never authorize a write."""
+    from airreps.diagnostic_bundle import inspect
+    from airreps.combined_preflight import assess
+    from airreps.diagnostic_readiness import ADVISORY_MIN,ADVISORY_MAX_SPREAD
+    retained=inspect(bundle)
+    require(retained['manifest']['complete'] is True,'Complete diagnostic bundle required')
+    reports=retained['reports']
+    info=reports['info.json']
+    link=reports['link.json']
+    preflight=assess(reports['probe.json'],info,archive,left,right)
+    require(preflight['target']==checked['target'] and
+            preflight['package_sha256']==checked['package_sha256'],
+            'Candidate changed between laboratory and preflight')
+    blockers=[]
+    if preflight['offline_cross_checks_pass'] is not True:
+        blockers.append('combined_preflight_cross_checks_failed')
+    if len(link['cycles'])<3:
+        blockers.append('fewer_than_three_link_cycles')
+    if not all(c['destination_pattern_matches'] for c in link['cycles']):
+        blockers.append('link_destination_pattern_changed')
+    samples={}
+    for role,key in (('agent','role_0_percent_samples'),('partner','partner_role_0_percent_samples')):
+        values=info['battery'][key]+[c[role+'_role_0_percent'] for c in link['cycles']]
+        samples[role]=dict(count=len(values),minimum=min(values),maximum=max(values),
+                           spread=max(values)-min(values))
+        if min(values)<ADVISORY_MIN:
+            blockers.append(role+'_role_0_below_advisory_minimum')
+        if max(values)-min(values)>ADVISORY_MAX_SPREAD:
+            blockers.append(role+'_role_0_spread_above_advisory_maximum')
+    # No identity digest, raw packets or private file names in this summary.
+    return dict(scope='offline_retained_bundle_qualification',
+                retained_bundle_integrity_verified=True,
+                combined_preflight_cross_checks_pass=preflight['offline_cross_checks_pass'],
+                target_coverage_complete=preflight['target_coverage_complete'],
+                link_cycles=len(link['cycles']),role_0_sample_summary=samples,
+                offline_observations_consistent=not blockers,
+                observation_blockers=blockers,preflight_blockers=preflight['blockers'],
+                source_authenticity_verified=False,snapshot_freshness_verified=False,
+                future_link_stability_verified=False,physical_power_verified=False,
+                upgrade_path_verified=False,recovery_verified=False,flash_allowed=False)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--bundle',type=Path,help='Optional complete private diagnostic-bundle directory')
     p.add_argument('--self-test',action='store_true',help='Run synthetic matrix without any input files')
     for name in ('apk','archive','left','right'):
         p.add_argument(name,type=Path,nargs='?')
@@ -330,14 +375,18 @@ def main():
     try:
         paths=(a.apk,a.archive,a.left,a.right)
         if a.self_test:
-            require(all(x is None for x in paths),'Self-test accepts no files')
+            require(all(x is None for x in paths) and a.bundle is None,'Self-test accepts no files')
             print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults()),indent=2))
             return 0
         require(all(x is not None for x in paths),'Provide APK, original archive and both firmware files')
         evidence=factory.source_check(a.apk,pins=merged_pins(),offer_sites=queues.OFFER_SITES)
         checked=check(a.left,a.right)
         require(checked['target']=='V310.6.505.153','Only .153 has the existing target backup coverage')
-        load_original(a.archive)
+        qualification=None
+        if a.bundle is None:
+            load_original(a.archive)
+        else:
+            qualification=qualify_bundle(a.bundle,a.archive,a.left,a.right,checked)
         packages={}
         for side,path in zip(SIDES,(a.left,a.right)):
             with path.open('rb') as f:
@@ -353,8 +402,9 @@ def main():
             package_sha256=hashes,original_archive_integrity_checked=True,
             erased_workspace_assumed_for_nominal_runs=True,
             nominal_runs=runs,synthetic_fault_matrix=exercise(),
+            retained_bundle_qualification=qualification,
             modern_update_verified=False,flash_allowed=False,blockers=list(BLOCKERS)),indent=2))
-        return 0
+        return 1 if qualification is not None and not qualification['offline_observations_consistent'] else 0
     except Exception as exc:
         print(f'ERROR: {type(exc).__name__}: {exc}',file=sys.stderr)
         return 1
