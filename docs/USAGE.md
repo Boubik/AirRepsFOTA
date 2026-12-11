@@ -316,3 +316,8 @@ Existing BLE diagnostics and backup commands now pass through one outbound valid
 ### Integrated laboratory protocol corroboration (0.58.0)
 
 The existing file-backed `ex1562-lab` command now checks 60 distinct pinned method signatures/digests (49 previous plus 11 constructor/relay/integrity methods). Its report cross-checks four existing read-only query profiles against observed BullSuper IDs and payload field layouts. The relay check compares existing requests, not an independent reproduction of SDK relay serialization. No claim of modern response parser equivalence, integrity semantics or write compatibility. Diagnostic BLE session cleanup failures and disconnects now invalidate otherwise successful results; existing errors retain their original context and lose same-link retry permission.
+
+
+### Storage evidence and stricter diagnostics (0.59.0)
+
+`ex1562-lab --self-test` retains the 216-case matrix and adds `storage_fault_matrix` (104 cases; eight readback-fault contexts overlap in category with the original matrix). File-backed laboratory runs validate 77 distinct pinned method signatures/digests. The new storage observations are static source facts, not a modern wire implementation. The existing legacy simulator still rejects nonzero programming statuses even where the inspected SDK marks them successful. BLE diagnostic sessions now require ordered relay ACKs and stop on unexpected queued replies, duplicate ACKs, partial frame boundaries and receive queue overflow. The exact known role-0 battery notification is ignored during other diagnostic queries; empty chunks contain no protocol evidence. A delayed indistinguishable reply can still be ambiguous. New live hardware regression is required; no new outbound permission.
