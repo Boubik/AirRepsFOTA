@@ -50,3 +50,40 @@ class UpdateTraceTests(unittest.TestCase):
         r=analyze([record('tx',control.encode('commit'))])
         self.assertEqual(r['exchanges'][0]['outcome'],'missing_response')
         self.assertFalse(r['automatic_retry_allowed'])
+
+    def test_candidate_payload_coverage_and_wrong_route(self):
+        from airreps.update_trace import compare_candidate
+        packages={'left':b'L'*256,'right':b'R'*256}
+        records=[]
+        for partner,data in ((False,b'R'*256),(True,b'L'*256)):
+            records.append(record('tx',encode_page(START,data,partner=partner)))
+            records.extend(record('rx',f) for f in response.synthetic_reply('program',partner=partner,address=START))
+        report=analyze(records)
+        result=compare_candidate(report,packages,'right')
+        for side in packages:
+            r=result['sides'][side]
+            self.assertEqual(r['matching_nonblank_pages'],1)
+            self.assertEqual(r['matching_nonblank_pages_with_zero_fixture_reply'],1)
+            self.assertTrue(r['all_nonblank_payloads_with_zero_fixture_reply'])
+            self.assertFalse(r['device_contents_verified'])
+        self.assertFalse(result['physical_route_mapping_verified'])
+        self.assertFalse(result['flash_allowed'])
+        wrong=compare_candidate(report,packages,'left')
+        self.assertTrue(all(len(r['mismatches'])==1 for r in wrong['sides'].values()))
+
+    def test_duplicate_missing_ack_and_wrong_payload(self):
+        from airreps.update_trace import compare_candidate
+        packages={'left':b'L'*512,'right':b'R'*512}
+        records=[]
+        for address,data in ((START,b'R'*256),(START,b'R'*256),(START+256,b'X'*256)):
+            records.append(record('tx',encode_page(address,data)))
+            records.append(record('rx',response.synthetic_reply('program',address=address)[0]))
+        records.append(record('tx',encode_page(START,b'L'*256,partner=True)))
+        r=compare_candidate(analyze(records),packages,'right')['sides']
+        self.assertEqual(r['right']['duplicate_request_count'],1)
+        self.assertEqual(r['right']['missing_nonblank_pages'],1)
+        self.assertEqual(len(r['right']['mismatches']),1)
+        self.assertFalse(r['right']['all_nonblank_payloads_observed'])
+        self.assertEqual(r['left']['matching_nonblank_pages'],1)
+        self.assertEqual(r['left']['matching_nonblank_pages_with_zero_fixture_reply'],0)
+        self.assertEqual(r['left']['missing_nonblank_pages'],1)
