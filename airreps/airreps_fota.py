@@ -248,13 +248,31 @@ async def session(client, names, reply_timeout):
     require(service is not None,'Missing expected RACE service')
     rx=service.get_characteristic(RX); tx=service.get_characteristic(TX)
     require(rx is not None and tx is not None and 'notify' in rx.properties and 'write' in tx.properties,'Unexpected characteristics')
-    queue=asyncio.Queue()
+    queue=asyncio.Queue(maxsize=64)
     assembler=RaceFrames()
+    receive_fault=None
     def notify(_,data):
-        log.debug('RX notification %d B: %s',len(data),bytes(data).hex())
+        nonlocal receive_fault
+        if receive_fault is not None:
+            return
         try:
-            for frame in assembler.feed(data): queue.put_nowait(frame)
-        except ValueError as exc: queue.put_nowait(exc)
+            require(0<len(data)<=65539,'Invalid diagnostic notification size')
+            log.debug('RX notification %d B: %s',len(data),bytes(data).hex())
+            for frame in assembler.feed(data):
+                queue.put_nowait(frame)
+        except (ValueError,asyncio.QueueFull) as exc:
+            receive_fault=ValueError('Invalid or overflowing diagnostic receive stream: '+str(exc))
+    def background_battery(frame):
+        # The retained diagnostic replay includes this exact unsolicited
+        # role-0 notification profile. Never discard arbitrary other frames.
+        return (len(frame)==9 and frame[:8]==bytes.fromhex('055d0500d60c0000')
+                and frame[8]<=100)
+    def check_boundary():
+        if receive_fault is not None:
+            raise receive_fault
+        require(not assembler.buffer,'Partial RACE frame at diagnostic boundary')
+        while not queue.empty():
+            require(background_battery(queue.get_nowait()),'Unexpected queued diagnostic response')
     log.info('Subscribing to RACE notifications')
     await asyncio.wait_for(client.start_notify(rx,notify),timeout=reply_timeout)
     results={}
@@ -263,13 +281,29 @@ async def session(client, names, reply_timeout):
             command=QUERIES[name] # fixed read-only allowlist, no arbitrary packets
             if not client.is_connected: raise ConnectionError(f'Disconnected before diagnostic {name}')
             log.info('Sending %s diagnostic query: %s',name,command.hex())
-            await asyncio.wait_for(send_readonly(client, tx, command),timeout=reply_timeout)
-            async def receive():
-                while True:
-                    frame=await queue.get()
-                    if isinstance(frame,Exception): raise frame
-                    if matches_query(name,frame): return decode_query(name,frame)
             try:
+                check_boundary()
+                await asyncio.wait_for(send_readonly(client, tx, command),timeout=reply_timeout)
+                async def receive():
+                    relay_ack=False
+                    while True:
+                        if receive_fault is not None:
+                            raise receive_fault
+                        frame=await queue.get()
+                        if receive_fault is not None:
+                            raise receive_fault
+                        if background_battery(frame):
+                            continue
+                        if name.endswith('_partner') and frame[4:6]==bytes.fromhex('010d') and frame[1]==0x5b:
+                            require(not relay_ack,'Duplicate relay acknowledgement')
+                            matches_query(name,frame)  # validates success or exact observed NACK
+                            relay_ack=True
+                            continue
+                        require(matches_query(name,frame),'Unexpected diagnostic response')
+                        require(not name.endswith('_partner') or relay_ack,'Missing relay acknowledgement')
+                        result=decode_query(name,frame)
+                        check_boundary()
+                        return result
                 results[name]=await asyncio.wait_for(receive(),timeout=reply_timeout)
                 if name=='identity_partner':
                     require(results['identity']['side'] != results[name]['side'],'Agent and partner report same side')
@@ -278,7 +312,13 @@ async def session(client, names, reply_timeout):
                 if name=='build': raise RuntimeError(f'Build reply failed: {type(exc).__name__}: {exc}') from exc
                 results[name]={'error':f'{type(exc).__name__}: {exc}'}
                 if isinstance(exc, RelayRejectedFF):
-                    results[name]['relay_rejected_ff'] = True
+                    # Retry is allowed only for a clean, unambiguous NACK.
+                    try:
+                        check_boundary()
+                    except ValueError as boundary_error:
+                        results[name]['error'] += '; '+str(boundary_error)
+                    else:
+                        results[name]['relay_rejected_ff'] = True
                 break  # no more commands after an ambiguous response
     finally:
         # Never replace an exception already propagating (including cancellation).
