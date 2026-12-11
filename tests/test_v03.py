@@ -13,14 +13,55 @@ from airreps.airreps_fota import (inspect, pair, compare, decode_query, probe, s
 def frame(command,payload=b''):
     return b'\x05\x5b'+struct.pack('<H',len(payload)+2)+command[4:6]+payload
 
+def find_s505_fixtures(root):
+    """Select only the exact original S505 catalog filenames, never another model.
+
+    Prefer the catalog version directory over other copies of the same name.
+    Missing private packages are skipped by the caller; a selected invalid
+    package must still fail the actual firmware integrity tests.
+    """
+    root=Path(root)
+    files={}
+    for version in ('153','190'):
+        for side in ('left','right'):
+            release=f'V310.6.505.{version}'
+            name=f'S505_cc ultra_AB1562AE_{release}_{side}_FotaPackage.bin'
+            preferred=root/release/name
+            if preferred.is_file():
+                files[version,side]=preferred
+            else:
+                matches=sorted(p for p in root.rglob(name) if p.is_file() and p.name==name)
+                if matches:
+                    files[version,side]=matches[0]
+    return files
+
+
+class FirmwareFixtureSelectionTests(unittest.TestCase):
+    def test_ignores_other_models_and_prefers_catalog_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            name='S505_cc ultra_AB1562AE_V310.6.505.153_left_FotaPackage.bin'
+            wrong=root/'AAA_other_V310.6.505.153_left_FotaPackage.bin'
+            wrong.touch()
+            (root/('copy_'+name)).touch()
+            self.assertEqual(find_s505_fixtures(root),{})
+            copy=root/name
+            copy.touch()
+            self.assertEqual(find_s505_fixtures(root),{('153','left'):copy})
+            preferred=root/'V310.6.505.153'/name
+            preferred.parent.mkdir()
+            preferred.touch()
+            self.assertEqual(find_s505_fixtures(root),{('153','left'):preferred})
+
+    def test_missing_root_does_not_search_parent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(find_s505_fixtures(Path(tmp)/'missing'),{})
+
+
 class FirmwareTests(unittest.TestCase):
     def setUp(self):
-        root=Path(os.environ.get('FOTA_FIXTURES','..'))
-        self.files={}
-        for version in ('153','190'):
-            for side in ('left','right'):
-                matches=sorted(root.rglob(f'*{version}_{side}_FotaPackage.bin'))
-                if matches: self.files[version,side]=matches[0]
+        root=Path(os.environ.get('FOTA_FIXTURES','../AirFirmwareDL'))
+        self.files=find_s505_fixtures(root)
     def get(self,v,s):
         if (v,s) not in self.files: self.skipTest(f'Firmware {v} {s} not present')
         return self.files[v,s]
