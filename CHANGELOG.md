@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.61.0
+
+- Verify the BullSuper CRC8 tables and one-shot algorithm against the legacy codec (261 vectors); pin nine additional CRC/commit/reset/callback method bodies, for 86 integrated source pins. Record special commit statuses, battery-low branch and callback limitations. No new outbound frames.
+- Integrate a separate hypothetical activation fault matrix (120 interrupted commit/reset prefixes); block phases after incomplete synthetic transfer, unresolved filesystem requirement or interrupted synthetic commit. Confirmations are placeholders, not verified modern wire responses.
+- Add recovery-review for two retained complete read-only probes and a sealed original baseline, comparing reported sides, version labels, state and layout, allowing role changes between captures. Never infer image integrity, physical identity, freshness, successful activation or recoverability. Fourteen new regression tests.
+
 ## 0.60.0
 
 - Integrate optional sealed diagnostic bundle qualification into the existing `ex1562-lab` file-backed command. Revalidate raw evidence and candidate/archive consistency, require three link cycles and aggregate advisory role-0 samples across information and link observations. Report blockers without revealing raw identity data in the qualification summary; inconsistent observations return nonzero.
