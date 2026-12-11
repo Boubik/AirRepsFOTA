@@ -17,6 +17,7 @@ from airreps import bullsuper_states as states
 from airreps import activation_model as activation
 from airreps import modern_control as modern
 from airreps import modern_response as responses
+from airreps import virtual_update
 from airreps.firmware_check import check
 from airreps.firmware_diff import load_original
 from airreps.fota_codec import padded_package
@@ -450,7 +451,8 @@ def main():
             print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults(),
                                   activation_fault_matrix=activation.exercise(model),
                                   activation_source_observations=activation.observations(),
-                                  modern_response_observations=responses.observations()),indent=2))
+                                  modern_response_observations=responses.observations(),
+                                  virtual_transaction_matrix=virtual_update.exercise()),indent=2))
             return 0
         if a.source_only:
             require(a.apk is not None and all(x is None for x in paths[1:]) and a.bundle is None,
@@ -474,7 +476,12 @@ def main():
         hashes=checked['package_sha256']
         runs=[model(packages,hashes,agent) for agent in SIDES]
         require(all(r['synthetic_transfer_complete'] for r in runs),'Nominal synthetic model failed')
+        virtual_runs=[virtual_update.run(packages,hashes,
+                      {s:bytes((255,))*len(padded_package(packages[s])) for s in SIDES},agent,commit=True)
+                      for agent in SIDES]
+        require(all(r['virtual_commit_complete'] for r in virtual_runs),'Virtual transaction failed')
         print(json.dumps(dict(source_check=evidence,target=checked['target'],
+            virtual_transaction_matrix=virtual_update.exercise(),virtual_nominal_runs=virtual_runs,
             diagnostic_protocol_crosscheck=diagnostic_protocol_crosscheck(),
             storage_protocol_observations=storage_protocol_observations(),
             activation_source_observations=activation.observations(),
