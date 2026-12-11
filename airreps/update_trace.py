@@ -81,6 +81,7 @@ def analyze(records):
             require(frames<=MAX_FRAMES,'Capture frame limit')
             cid=header(raw,d)
             if d=='tx':
+                overlap=pending is not None and (pending['profile'] is not None or not pending['received'])
                 if pending is not None:
                     finish('overlapping_request')
                 try:
@@ -94,7 +95,7 @@ def analyze(records):
                     p=None
                 if p is None:
                     unknown_tx+=1
-                pending=dict(index=frames,profile=p,replies=[])
+                pending=dict(index=frames,profile=p,replies=[],overlap=overlap,received=False)
                 continue
             if pending is None:
                 unmatched+=1
@@ -102,6 +103,10 @@ def analyze(records):
             p=pending['profile']
             if p is None:
                 # Unknown exchange never supplies positive update evidence.
+                pending['received']=True
+                continue
+            if pending['overlap']:
+                finish('response_after_overlapping_request',frames)
                 continue
             if p['stage']=='detach_reset':
                 finish('reset_effect_unknown',frames)
@@ -140,12 +145,26 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('capture',type=Path,help='One connection, RACE JSONL chunks')
     p.add_argument('--apk',type=Path,help='Optional exact BullSuper APK source-pin validation')
+    for name in ('connection','tx-handle','rx-handle'):
+        p.add_argument('--'+name,type=lambda s:int(s,0),help='Explicit selected btsnoop connection/ATT handles')
     a=p.parse_args()
     try:
-        with a.capture.open('rb') as f:
-            raw=f.read(MAX_INPUT+1)
-        require(0<len(raw)<=MAX_INPUT,'Invalid capture size')
-        r=analyze(json.loads(line) for line in raw.splitlines())
+        selection=(a.connection,a.tx_handle,a.rx_handle)
+        require(all(x is None for x in selection) or all(x is not None for x in selection),'Provide all three btsnoop selectors')
+        if a.connection is not None:
+            from airreps.btsnoop_import import records,MAX_FILE
+            with a.capture.open('rb') as f:
+                raw=f.read(MAX_FILE+1)
+            require(0<len(raw)<=MAX_FILE,'Invalid btsnoop size')
+            r=analyze(records(raw,*selection))
+            r.update(source='btsnoop_hci_uart',selected_connection=a.connection,selected_tx_handle=a.tx_handle,
+                     selected_rx_handle=a.rx_handle,characteristic_uuid_mapping_verified=False)
+        else:
+            with a.capture.open('rb') as f:
+                raw=f.read(MAX_INPUT+1)
+            require(0<len(raw)<=MAX_INPUT,'Invalid capture size')
+            r=analyze(json.loads(line) for line in raw.splitlines())
+            r['source']='race_jsonl'
         r['capture_sha256']=hashlib.sha256(raw).hexdigest()
         if a.apk:
             from airreps.ex1562_lab import verify_source_only
