@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.3
+
+- Stream diagnostic stderr live while retaining separate stdout JSON and stderr logs. Preserve pipeline failures using pipefail; add optional leading --verbose for detailed CLI and BLE logs. Default output explains case positioning, connection and each query/cycle. Permit two pre-query connection attempts in the regression runner using existing alternate discovery logic; no diagnostic-session retries or new outbound commands.
+- First private-input offline qualification passed on macOS: 486 tests, 123 source pins and 61 queue sites, two nominal virtual transactions with 10,838 exchanges each. Live probe reached direct identity but the partner relay returned 0xff; real pair qualification remains incomplete.
+
 ## 0.67.2
 
 - Fix private firmware test discovery on machines with multiple AirFirmwareDL models: share exact original S505 filename selection, prefer catalog version directories, honor FOTA_FIXTURES and stop scanning the entire Downloads parent by default. Missing private fixtures remain explicitly skipped; selected invalid firmware still fails integrity checks. Two fixture-selection regression tests. No production protocol or write-policy changes.
