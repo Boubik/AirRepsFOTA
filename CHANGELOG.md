@@ -2,6 +2,10 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.2
+
+- Fix private firmware test discovery on machines with multiple AirFirmwareDL models: share exact original S505 filename selection, prefer catalog version directories, honor FOTA_FIXTURES and stop scanning the entire Downloads parent by default. Missing private fixtures remain explicitly skipped; selected invalid firmware still fails integrity checks. Two fixture-selection regression tests. No production protocol or write-policy changes.
+
 ## 0.67.1
 
 - Add a staged first-regression shell runner with private exclusive output directories, separate stdout/stderr for each command, stop-on-error and explicit phase prerequisites. Reuses the existing offline and read-only commands, no new device operations. Four mock CLI regression tests.
