@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.65.0
+
+- Add a stateful, isolated in-memory virtual AB1562 pair and host transaction harness. Decode actual fixture bytes, enforce synthetic per-side start/transaction/unlock/integrity/marker state transitions, model sector erasure and page programming in independent virtual memories, and check full padded readback before markers and optional virtual commit.
+- Stop the virtual transport on malformed, lost, duplicate, wrong-route or rejected replies, corrupted requests and bad readback. Exercise 296 injected faults including loss before/after a virtual commit; keep the virtual device oracle separate from host evidence. Seven regression tests. Integrate both role mappings into the file-backed laboratory and the matrix into self-test. No real transport, reset, restore or live outbound permission.
+
 ## 0.64.0
 
 - Implement a source-informed offline single-sector erase request fixture and strict synthetic response decoder for six control stages, erase and program. Pin 11 additional BullSuper method bodies (123 total). Check the source-observed address offsets, direct/relay header types and status classifications separately from conservative fixture requirements. Reset response remains unknown.
