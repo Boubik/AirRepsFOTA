@@ -146,7 +146,7 @@ def run(packages,hashes,snapshots,agent,*,background=False,commit=False,
         report=_run(packages,hashes,snapshots,agent,journal=journal,**kwargs)
         journal.finish(report)
         head=journal.head
-    retained=virtual_journal.inspect(journal_path,expected_head=head)
+    retained=virtual_journal.inspect(journal_path,expected_head=head,packages=packages,snapshots=snapshots)
     require(retained['confirmed_exchanges']==report['confirmed_exchanges'] and
             retained['host_confirmed_commit_sides']==report['host_confirmed_commit_sides'],
             'Retained virtual journal differs from host evidence')
