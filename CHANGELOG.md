@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.9
+
+- Allow 1–14 additional windows per historical map batch; `--workspace-map-batch` without a value selects 10. Existing checkpoint format, explicit batch sizes, identity checks and wire policy remain unchanged. Test the 14-window limit, shorter final batch, completed-map no-op and default of ten.
+- Hardware 0.67.8 logs show all 56 historical windows saved and final pair binding completed. Final digest summary still needs review.
+
 ## 0.67.8
 
 - Add `--workspace-map-batch 1..6` for read-only digest map observation across short sessions. Preserve each window only after two matching hashes and post-sample identity binding in a private atomic, checksummed local checkpoint under the selected backup directory. Recalibrate both sides and recheck the first window anchors each session; bind persisted observations to identity, firmware, state and layout, allow current roles to swap. Interleave sides. Historical coverage is explicitly not an atomic or fresh snapshot, authenticated checkpoint or transaction resume. Three mock tests cover complete batched coverage, role swap, interrupted binding, profile/anchor changes and checkpoint corruption.
