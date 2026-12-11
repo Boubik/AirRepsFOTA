@@ -286,3 +286,8 @@ Existing BLE diagnostics and backup commands now pass through one outbound valid
 ### BullSuper state-handler research (0.52.0)
 
 `python -m airreps bullsuper-state BullSuper.apk ffff ffff --manager ex` evaluates a hypothetical abstract Java field context, only after checking the exact research APK and seven method instruction digests. Input states are two raw little-endian bytes in hex (e.g. `ffff`, not a numeric enum string). Optional flags describe hypothetical manager fields; never infer them from a device state or use the output to perform an operation. `base` and `ex` represent distinct handlers. No calls are executed and no commands are transmitted. An SDK notification such as transfer completed is not proof of successful activation or recovery. This is not a live readiness check.
+
+
+### BullSuper SDK factory evidence (0.53.0)
+
+`python -m airreps bullsuper-factory BullSuper.apk` is an offline source-evidence report for the exact pinned APK and primary DEX. It checks 14 instruction-body digests and describes hypothetical SDK enum/controller selection, BLE/SPP link parameters and limitations of the separate activation API. The chip label `AB1562AE_ENC+` from S505 is not automatically mapped to a BullSuper enum. This is not a device detection, compatibility, update or recovery command. An observed reset branch does not establish a recovery mechanism.
