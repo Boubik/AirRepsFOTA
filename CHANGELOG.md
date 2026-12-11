@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.39.0
+
+- Add offline post-interruption evidence classification using two consistent synthetic pair observations, physical identity binding and changed Agent/Partner roles. Preserve confirmed commit prefix and distinguish mixed, unexpected, unknown and original/candidate version labels.
+- Classify workspace bytes without modeling repairs; reject stale sessions, changed observations and invalid transaction prefixes. Exercise 96 scenarios and eight regression tests in fota-plan. No live reconnect, recovery, retry, resume or activation is implemented.
+
 ## 0.38.0
 
 - Add an offline sector-erasure interruption model for loss before/during/after simulated erasure and readback mismatch. Preserve confirmed sector indices, withhold uncertain bytes, and terminate before programming the affected side.
