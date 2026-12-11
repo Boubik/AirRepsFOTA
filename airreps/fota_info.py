@@ -15,7 +15,7 @@ from airreps.guarded_backup import guard, readiness, recoverable
 from airreps.range_backup import bind, reference
 from airreps.telemetry import read_battery
 from airreps.workspace_status import read_status
-from airreps.workspace_hash import sample as sample_hash,LARGE_SAMPLE,WIDE_SAMPLE,scan_workspace
+from airreps.workspace_hash import sample as sample_hash,LARGE_SAMPLE,WIDE_SAMPLE,scan_workspace,MAX_MAP_BATCH,DEFAULT_MAP_BATCH
 
 # Same-model SPP application trace, 2025-07-04. Exact destination response verified on S505 BLE.
 DEST_REQUEST = bytes.fromhex('055a0200000d')
@@ -195,7 +195,7 @@ def main():
     p.add_argument('--workspace-hash-range',action='store_true',help='Experimental fixed 16 KiB calibration and workspace sample')
     p.add_argument('--workspace-hash-64k',action='store_true',help='Experimental fixed 64 KiB calibration and workspace sample')
     p.add_argument('--workspace-hash-map',action='store_true',help='Calibrate 64 KiB on both sides, then cover workspace with repeated fixed windows')
-    p.add_argument('--workspace-map-batch',type=int,choices=range(1,7),help='Persist historical digest observations; up to N additional windows per session (requires --workspace-hash-map)')
+    p.add_argument('--workspace-map-batch',type=int,nargs='?',const=DEFAULT_MAP_BATCH,choices=range(1,MAX_MAP_BATCH+1),help='Persist historical digest observations; up to N additional windows per session (default 10 when flag supplied; requires --workspace-hash-map)')
     p.add_argument('--timeout', type=float, default=15)
     p.add_argument('--reconnects', type=int, choices=range(11), default=3)
     p.add_argument('--verbose',action='store_true',help='Show detailed BLE and raw packet diagnostics')
