@@ -12,6 +12,7 @@ from airreps.workspace_status import START, LENGTH, SECTOR
 from airreps.fota_codec import roundtrip
 from airreps.fota_replay import replay
 from airreps.workspace_compare import scenarios as workspace_scenarios
+from airreps.transaction_guard import exercise
 
 APK_SHA256 = '33c30b01384b1c7c9e0de8022dd1de6af58a2da453eb9704058c0b7b6455209b'
 SIDES=('left','right')
@@ -121,6 +122,7 @@ def build(archive,left,right):
         require(ok['simulation_complete'] and all(not r['simulation_complete'] and not r['flash_allowed'] for r in failures),
                 'Offline failure model invalid')
         scenarios.append(dict(agent=agent,stages=steps,success=ok,
+                              offline_transaction_events=exercise(steps,checked['package_sha256']),
                               failure_boundaries_checked=len(failures),
                               ambiguous_commit_boundaries=sum(r['ambiguous_commit'] for r in failures)))
     return dict(mode='offline_model_only',source_apk_sha256=APK_SHA256,

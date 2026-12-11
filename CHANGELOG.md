@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.33.0
+
+- Cross-check legacy transaction phases against supplied FlyCC 2.0.29 resources; record protected-code and download limitations.
+- Add offline transaction event guard: exact session/index/side/role, package digest evidence, ordered stop and commit, terminal cancellation and stale-response rejection.
+- Exercise eight cancellation categories at all normal queue boundaries for both roles. Add eight tests. No live mutation or automatic resume.
+
 ## 0.32.0
 
 - Inspect legacy SDK SHA-256 comparison stage and add conservative offline workspace model for erased, matching-prefix, identical, dirty and unknown contents.
