@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.68.0
+
+- Add `workspace-review`: offline cross-check of complete historical digest JSON and persisted observations against two byte-identical .153 target-section archives and pinned candidate packages. Derive per-window target SHA-256 using explicit FF-tail comparison, historical sector classification and conditional page estimates without authorizing live skip or program. Handle overlapping final window conservatively.
+- Add `update-trace`: offline comparison of retained single-connection RACE JSONL or selected Android btsnoop traffic with source-derived program/erase/control response fixtures, including optional exact BullSuper APK pin validation. Report missing, nonzero, ambiguous and mismatched responses and unknown reset outcomes. Never replay captured commands or infer actual device effects. Six regression tests across both review tools.
+- The completed 56/56 hardware map is historical only. Live program/activation, transaction resume and independent recovery remain unverified; outbound policy unchanged.
+
 ## 0.67.9
 
 - Allow 1–14 additional windows per historical map batch; `--workspace-map-batch` without a value selects 10. Existing checkpoint format, explicit batch sizes, identity checks and wire policy remain unchanged. Test the 14-window limit, shorter final batch, completed-map no-op and default of ten.
