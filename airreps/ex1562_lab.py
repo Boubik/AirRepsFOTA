@@ -64,17 +64,17 @@ def diagnostic_protocol_crosscheck():
         direct=REQUEST if name=='battery' else QUERIES[name]
         relay=PARTNER_REQUEST if name=='battery' else QUERIES[name+'_partner']
         require(validate(direct)==validate(relay)=='diagnostic','Diagnostic policy mismatch')
-        require(direct[:2]==b'\\x05\\x5a' and int.from_bytes(direct[4:6],'little')==cid,
+        require(direct[:2]==bytes.fromhex('055a') and int.from_bytes(direct[4:6],'little')==cid,
                 'Observed diagnostic command ID mismatch')
         payload=direct[6:]
         if name=='battery':
-            require(payload==b'\\x00','Battery payload differs from observed constructor')
+            require(payload==bytes.fromhex('00'),'Battery payload differs from observed constructor')
         elif name=='tws_partition':
             require(bool(payload) and len(payload)==1+2*payload[0],
                     'Partition query record count mismatch')
         else:
             require(bool(payload) and len(payload)==1+payload[0],'Recipient count mismatch')
-        require(relay[4:8]==b'\\x01\\x0d\\x05\\x07' and relay[8:]==direct,
+        require(relay[4:8]==bytes.fromhex('010d0507') and relay[8:]==direct,
                 'Existing relay request mismatch')
         rows.append(dict(query=name,command_id=f'0x{cid:04x}',constructor_field_layout=layout,
                          existing_direct_request_consistent=True,
