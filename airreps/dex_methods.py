@@ -64,8 +64,8 @@ def walk(code):
         i+=width
 
 
-def methods(data, *, include_flow=False):
-    dex_classes(data)
+def methods(data, *, include_flow=False, class_prefix=None, known_legacy=False):
+    dex_classes(data,known_legacy=known_legacy)
     def table(offset,width):
         count,start=struct.unpack_from('<II',data,offset)
         require(count<=1000000 and ((count==0 and start==0) or
@@ -127,7 +127,8 @@ def methods(data, *, include_flow=False):
     for c in range(nc):
         cls,_,_,_,_,_,pos,_=struct.unpack_from('<8I',data,co+32*c)
         name=typ(cls)
-        if not pos or not any(marker in name.lower() for marker in MARKERS):
+        selected=name.startswith(class_prefix) if class_prefix is not None else any(marker in name.lower() for marker in MARKERS)
+        if not pos or not selected:
             continue
         counts=[]
         for _ in range(4):
