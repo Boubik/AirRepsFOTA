@@ -95,7 +95,7 @@ def simulate(packages, agent, *, fail_at=None, background=False):
                 resume_verified=False,ambiguous_commit=False,flash_allowed=False)
 
 
-def build(archive,left,right):
+def build(archive,left,right,*,journal_dir=None):
     original=load_original(archive)
     checked=check(left,right)
     require(checked['target']=='V310.6.505.153','Only .153 target layout is covered by this backup')
@@ -116,6 +116,9 @@ def build(archive,left,right):
                            offline_page_roundtrip=[roundtrip(data),roundtrip(data,partner=True)],
                            offline_confirmation_replay=[replay(data),replay(data,partner=True)],
                            offline_workspace_scenarios=workspace_scenarios(data))
+    if journal_dir is not None:
+        journal_dir=Path(journal_dir)
+        journal_dir.mkdir(mode=0o700,exist_ok=False)
     scenarios=[]
     for agent in SIDES:
         steps=queue(agent)
@@ -125,7 +128,8 @@ def build(archive,left,right):
         failures=[simulate(packages,agent,fail_at=i) for i in range(1,len(steps)+1)]
         require(ok['simulation_complete'] and all(not r['simulation_complete'] and not r['flash_allowed'] for r in failures),
                 'Offline failure model invalid')
-        combined=integrated_run(packages,checked['package_sha256'],agent)
+        combined=integrated_run(packages,checked['package_sha256'],agent,
+                                journal_path=journal_dir/(agent+'-agent.jsonl') if journal_dir is not None else None)
         require(combined['simulation_complete'] is True and
                 combined['simulated_readback_sides']==['left','right'] and
                 combined['simulated_commits']==ok['simulated_commits'] and
@@ -174,9 +178,10 @@ def main():
     p.add_argument('archive',type=Path)
     p.add_argument('left',type=Path)
     p.add_argument('right',type=Path)
+    p.add_argument('--journal-dir',type=Path,help='Create a new directory for two private offline replay journals')
     a=p.parse_args()
     try:
-        print(json.dumps(build(a.archive,a.left,a.right),indent=2))
+        print(json.dumps(build(a.archive,a.left,a.right,journal_dir=a.journal_dir),indent=2))
     except Exception as exc:
         print(f'ERROR: {type(exc).__name__}: {exc}',file=sys.stderr)
         return 1
