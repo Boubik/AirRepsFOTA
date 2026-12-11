@@ -22,6 +22,7 @@ COMMANDS = {
     'apk-callgraph': ('apk_callgraph', 'Analyze symbolic method references and normal-flow reachability'),
     'apk-compare': ('apk_compare', 'Compare two APK inventories offline'),
     'btsnoop-inspect': ('btsnoop_import', 'Analyze selected ACL/ATT traffic in HCI UART capture'),
+    'apk-survey': ('apk_survey', 'Survey protected APK metadata and resource text offline'),
     'apk-inventory': ('apk_inventory', 'Inspect APK DEX class inventory offline'),
     'race-catalog': ('race_catalog', 'List known RACE command families and evidence'),
     'race-capture': ('race_capture', 'Analyze captured RACE payload chunks offline'),
