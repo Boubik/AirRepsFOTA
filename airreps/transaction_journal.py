@@ -80,7 +80,7 @@ class Journal:
         self.append('abort',{})
 
 
-def inspect(path):
+def inspect(path, *, expected_head=None):
     """Validate complete retained records and reconstruct only a report."""
     from airreps.fota_plan import queue
     with open(path,'rb') as f:
@@ -126,7 +126,10 @@ def inspect(path):
         else:
             raise ValueError('Unknown journal record type')
     require(tx is not None,'Missing journal header')
+    require(expected_head is None or (isinstance(expected_head,str) and expected_head==previous),
+            'Journal retained head differs from external expectation')
     pending=asdict(tx.pending) if tx.pending is not None else None
+    next_stage=queue(agent)[tx.index] if tx.index<len(tx.steps) else None
     report=tx.report()
     complete=report['simulation_complete']
     terminal=tx.failed is not None
@@ -136,7 +139,9 @@ def inspect(path):
         ambiguous=report['ambiguous_mutation'] or (not complete and bool(tx.committed))
     state='complete' if complete else 'aborted' if terminal else 'interrupted_in_stage' if pending else 'interrupted_between_stages'
     return dict(report,source=SCHEMA,agent=agent,package_sha256=dict(tx.hashes),
-                journal_state=state,pending_stage=pending,records_verified=index+1,
+                journal_state=state,pending_stage=pending,next_unconfirmed_stage=next_stage,
+                records_verified=index+1,retained_head_sha256=previous,
+                retained_head_matches_expected=True if expected_head is not None else None,
                 ambiguous_mutation=ambiguous,
                 requires_reconciliation=not complete and (tx.mutation_confirmed or ambiguous),
                 journal_authenticity_verified=False,suffix_loss_detectable=False,
@@ -146,9 +151,10 @@ def inspect(path):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('journal',type=Path)
+    p.add_argument('--expected-head',help='Compare against an independently retained final record SHA256')
     a=p.parse_args()
     try:
-        print(json.dumps(inspect(a.journal),indent=2))
+        print(json.dumps(inspect(a.journal,expected_head=a.expected_head),indent=2))
     except (OSError,ValueError,TypeError,KeyError) as exc:
         print(f'ERROR: {type(exc).__name__}: {exc}',file=sys.stderr)
         return 1
