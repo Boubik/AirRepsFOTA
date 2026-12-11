@@ -14,6 +14,7 @@ from airreps.airreps_fota import require
 from airreps import bullsuper_factory as factory, bullsuper_settings as settings
 from airreps import bullsuper_queue as queues, bullsuper_skip as skip
 from airreps import bullsuper_states as states
+from airreps import activation_model as activation
 from airreps.firmware_check import check
 from airreps.firmware_diff import load_original
 from airreps.fota_codec import padded_package
@@ -138,7 +139,7 @@ def storage_protocol_observations():
 
 def merged_pins():
     result={}
-    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS):
+    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS,activation.PINS):
         for sig,digest in group.items():
             require(sig not in result or result[sig]==digest,'Conflicting research method pins')
             result[sig]=digest
@@ -376,7 +377,9 @@ def main():
         paths=(a.apk,a.archive,a.left,a.right)
         if a.self_test:
             require(all(x is None for x in paths) and a.bundle is None,'Self-test accepts no files')
-            print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults()),indent=2))
+            print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults(),
+                                  activation_fault_matrix=activation.exercise(model),
+                                  activation_source_observations=activation.observations()),indent=2))
             return 0
         require(all(x is not None for x in paths),'Provide APK, original archive and both firmware files')
         evidence=factory.source_check(a.apk,pins=merged_pins(),offer_sites=queues.OFFER_SITES)
@@ -398,6 +401,8 @@ def main():
         print(json.dumps(dict(source_check=evidence,target=checked['target'],
             diagnostic_protocol_crosscheck=diagnostic_protocol_crosscheck(),
             storage_protocol_observations=storage_protocol_observations(),
+            activation_source_observations=activation.observations(),
+            activation_fault_matrix=activation.exercise(model),
             storage_fault_matrix=exercise_storage_faults(),
             package_sha256=hashes,original_archive_integrity_checked=True,
             erased_workspace_assumed_for_nominal_runs=True,
