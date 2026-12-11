@@ -40,9 +40,11 @@ class OutboundPolicyTests(IsolatedAsyncioTestCase):
         for wrap in (lambda x:x,relay):
             self.assertEqual(validate(wrap(frame(0x0433,struct.pack('<BBBI',1,255,0,0x244000)))),'workspace_status')
             for address in (0x15000,0x244000):
-                for n in (4096,16384):
+                for n in (4096,16384,65536):
                     self.assertEqual(validate(wrap(frame(0x0431,struct.pack('<BBBII',1,255,0,address,n)))),'workspace_hash')
-            for address,n in ((0x245000,4096),(0x245000,16384),(0x244000,8192),(0x244000,1814528),(0x15000,32768)):
+            for address in (*range(0x244000,0x244000+27*65536,65536),0x244000+0x1bb000-65536):
+                self.assertEqual(validate(wrap(frame(0x0431,struct.pack('<BBBII',1,255,0,address,65536)))),'workspace_hash')
+            for address,n in ((0x245000,65536),(0x244000+0x1bb000-65536+4096,65536),(0x245000,4096),(0x245000,16384),(0x244000,8192),(0x244000,1814528),(0x15000,32768)):
                 with self.assertRaises(ValueError):
                     validate(wrap(frame(0x0431,struct.pack('<BBBII',1,255,0,address,n))))
 
