@@ -92,6 +92,8 @@ def classify(raw,direction):
 
 
 def analyze(records):
+    from airreps.race_correlation import Correlator
+    correlation=Correlator()
     streams={d:Stream(d) for d in TYPES}
     counts=Counter()
     states=[]
@@ -114,6 +116,7 @@ def analyze(records):
             frames+=1
             require(frames<=MAX_FRAMES,'Capture frame limit exceeded')
             r=classify(frame,d)
+            correlation.feed(frame,d,frames)
             key=(d,r['route'],r['command_id'],r['name'],r['kind'],
                  r['evidence'],r['outbound_profile_allowed'])
             counts[key]+=1
@@ -129,6 +132,7 @@ def analyze(records):
     return dict(scope='offline_capture_metadata',input_records=input_records,frames=frames,
                 trailing_fragment_bytes=trailing,all_frames_complete=not any(trailing.values()),
                 command_counts=entries,state_observations=states,
+                diagnostic_correlation=correlation.report(not any(trailing.values())),
                 unknown_frames=sum(n for k,n in counts.items() if k[3]=='unknown'),
                 rejected_outbound_profiles=sum(n for k,n in counts.items() if k[6] is False),
                 request_reply_pairing_verified=False,live_transaction_verified=False,
