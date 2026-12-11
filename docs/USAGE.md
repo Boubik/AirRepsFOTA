@@ -231,3 +231,8 @@ Use the existing `fota-plan` command with `--journal-dir NEW_DIRECTORY` to creat
 
 
 From 0.41.0, `journal-inspect` reports `retained_head_sha256` and `next_unconfirmed_stage`. If you independently retained a trusted expected head at the relevant checkpoint, pass `--expected-head SHA256` to reject a different retained chain head. A hash copied from the same potentially altered file provides no independent check. This does not authenticate the journal. `fota-plan --journal-dir` also reads back both completed nominal journals and includes inspection reports in its output. The internal synthetic reconciliation adapter uses these validated histories, but offers no live reconnect or resume command.
+
+
+### Read-only outbound policy and diagnostic summary (0.42.0)
+
+Existing BLE diagnostics and backup commands now pass through one outbound validator immediately before the GATT write. It permits only the previously implemented diagnostic profiles, bounded storage reads and fixed experimental workspace samples. Call-site checks and opt-in experimental flags still apply; the validator is defense in depth, not a Python sandbox or proof of real device behavior. `fota-info` additionally emits `diagnostic_readiness` for complete and partial collections. It reports observed route binding, known partition layout and destination pattern, reconnect history, and the minimum/maximum/spread of two role-0 battery readings per route. The 80% minimum and 5 percentage point spread are conservative illustrative software advisory thresholds, not vendor-defined limits or verified physical battery values. No report authorizes an update; physical battery mapping, readiness semantics, upgrade compatibility and recovery remain unverified.
