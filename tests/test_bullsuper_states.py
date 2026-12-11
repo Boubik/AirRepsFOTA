@@ -43,7 +43,7 @@ class BullSuperStateTests(unittest.TestCase):
                              ['field:starting=false','notify:'+start_action])
             self.assertEqual(evaluate(state,state,manager='ex')['abstract_effects'],
                              ['progress:partner=100','notifyTransferCompleted'])
-        self.assertEqual(evaluate(TRANSFER,TRANSFER,manager='ex',needs_filesystem=True)['abstract_effects'],['progress:partner=50'])
+        self.assertEqual(evaluate(TRANSFER,TRANSFER,manager='ex',needs_filesystem=True)['abstract_effects'],['progress:partner=50','notifyTransferCompleted'])
 
     def test_matrix_always_offline(self):
         count=0
