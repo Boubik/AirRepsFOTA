@@ -1,6 +1,7 @@
 """Read-only FOTA information collection for the tested S505 pair."""
 import argparse
 import asyncio
+from airreps.outbound_policy import send_readonly
 import json
 import logging
 from pathlib import Path
@@ -56,7 +57,7 @@ async def read_destinations(client, timeout):
     try:
         if not client.is_connected:
             raise ConnectionError('Disconnected before destination query')
-        await asyncio.wait_for(client.write_gatt_char(tx, DEST_REQUEST, response=True), timeout)
+        await asyncio.wait_for(send_readonly(client, tx, DEST_REQUEST), timeout)
         result = await asyncio.wait_for(receive(), timeout)
     finally:
         if client.is_connected:
