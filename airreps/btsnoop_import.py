@@ -18,17 +18,16 @@ MAX_FILE=64*1024*1024
 MAX_PACKETS=500000
 
 
-def records(raw, connection, tx_handle, rx_handle):
+def att_events(raw, connection=None):
+    """Yield complete ATT PDUs with ACL handle, connection epoch and direction."""
     require(len(raw)>=16 and raw[:8]==b'btsnoop\0' and
             struct.unpack_from('>II',raw,8)==(1,1002),'Expected HCI UART btsnoop v1 (1002)')
-    require(type(connection) is int and 0<=connection<=0xeff and
-            all(type(h) is int and 1<=h<=0xffff for h in (tx_handle,rx_handle))
-            and tx_handle!=rx_handle,'Explicit distinct ATT handles required')
+    require(connection is None or type(connection) is int and 0<=connection<=0xeff,'Invalid ACL connection')
     pos=16
     fragments={}
-    ended=False
+    epochs={}
+    seen=set()
     count=0
-    decoded=0
     while pos<len(raw):
         require(pos+24<=len(raw),'Truncated btsnoop record header')
         original,included,flags,lost,_=struct.unpack_from('>IIIIQ',raw,pos)
@@ -43,44 +42,62 @@ def records(raw, connection, tx_handle, rx_handle):
         # selected-handle disconnection after selected traffic has started.
         if packet[0]==4:
             require(len(packet)>=3 and len(packet)==3+packet[2],'Malformed HCI event')
-            if packet[1]==5 and len(packet)==7 and packet[3]==0 and int.from_bytes(packet[4:6],'little')==connection:
-                require(not fragments,'Selected connection ended with incomplete ACL fragment')
-                if decoded:
-                    ended=True
+            if packet[1]==5 and len(packet)==7 and packet[3]==0:
+                h=int.from_bytes(packet[4:6],'little')
+                if connection is None or h==connection:
+                    require(not any(k[0]==h for k in fragments),'Selected connection ended with incomplete ACL fragment')
+                    if h in seen:
+                        epochs[h]=epochs.get(h,0)+1
             continue
         if packet[0]!=2:
             continue
         require(flags in (0,1) and len(packet)>=5,'Invalid ACL packet flags/header')
         handle,length=struct.unpack_from('<HH',packet,1)
         require(len(packet)==5+length,'ACL length mismatch')
-        if handle&0xfff!=connection:
+        h=handle&0xfff
+        if connection is not None and h!=connection:
             continue
-        require(not ended,'Selected ACL handle reused after disconnection; isolate one connection epoch')
+        seen.add(h)
+        epoch=epochs.get(h,0)
         require(handle>>14==0,'Broadcast ACL not supported')
         direction='rx' if flags&1 else 'tx'
+        key=(h,direction)
         pb=(handle>>12)&3
         payload=packet[5:]
         if pb in (0,2):
-            require(direction not in fragments and len(payload)>=4,'Overlapping or truncated L2CAP start')
+            require(key not in fragments and len(payload)>=4,'Overlapping or truncated L2CAP start')
             size,cid=struct.unpack_from('<HH',payload)
             total=size+4
             require(len(payload)<=total,'L2CAP length mismatch')
-            fragments[direction]=(total,cid,bytearray(payload))
+            fragments[key]=(total,cid,bytearray(payload))
         elif pb==1:
-            require(direction in fragments,'Orphan ACL continuation')
-            total,cid,buffer=fragments[direction]
+            require(key in fragments,'Orphan ACL continuation')
+            total,cid,buffer=fragments[key]
             require(len(buffer)+len(payload)<=total,'L2CAP continuation exceeds length')
             buffer.extend(payload)
         else:
             raise ValueError('Unsupported ACL packet boundary flag')
-        total,cid,buffer=fragments[direction]
+        total,cid,buffer=fragments[key]
         if len(buffer)!=total:
             continue
-        del fragments[direction]
+        del fragments[key]
         if cid!=4:
             continue
         att=buffer[4:]
         require(att,'Empty ATT PDU')
+        yield h,epoch,direction,bytes(att)
+    require(not fragments,'Incomplete selected ACL fragment at EOF')
+
+
+def records(raw, connection, tx_handle, rx_handle):
+    require(type(connection) is int and 0<=connection<=0xeff and
+            all(type(h) is int and 1<=h<=0xffff for h in (tx_handle,rx_handle))
+            and tx_handle!=rx_handle,'Explicit distinct ATT handles required')
+    selected_epoch=None
+    decoded=0
+    for h,epoch,direction,att in att_events(raw,connection):
+        if selected_epoch is not None:
+            require(epoch==selected_epoch,'Selected ACL handle reused after disconnection; isolate one connection epoch')
         opcode=att[0]
         if opcode not in (0x12,0x52,0x1b,0x1d):
             continue
@@ -92,11 +109,11 @@ def records(raw, connection, tx_handle, rx_handle):
                 or (direction=='rx' and attr==rx_handle and opcode in (0x1b,0x1d)),
                 'Unexpected ATT direction or opcode on selected characteristic')
         require(len(att)>3,'Empty selected ATT value')
-        value=bytes(att[3:])
+        selected_epoch=epoch
+        value=att[3:]
         decoded+=len(value)
         require(decoded<=MAX_INPUT,'Selected RACE payload limit exceeded')
         yield dict(direction=direction,hex=value.hex())
-    require(not fragments,'Incomplete selected ACL fragment at EOF')
 
 
 def inspect(path,connection,tx_handle,rx_handle):
