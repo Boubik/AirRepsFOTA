@@ -193,7 +193,7 @@ async def sample(client, timeout, refs, initial, sides, root, *, length=SECTOR):
 
 
 
-async def scan_workspace(client, timeout, refs, initial, sides, calibration):
+async def scan_workspace(client, timeout, refs, initial, sides, calibration, *, progress_root=None, batch_limit=6):
     """Repeated bounded digest coverage, not an independent raw flash read."""
     require(set(sides)=={'left','right'} and set(initial[0])==set(sides),
             'Expected both physical sides')
@@ -209,6 +209,8 @@ async def scan_workspace(client, timeout, refs, initial, sides, calibration):
         digest=row.get('workspace_sha256')
         require(isinstance(digest,str) and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
                 'Invalid calibration digest')
+    if progress_root is not None:
+        return await scan_batch(client,timeout,refs,initial,sides,calibration,progress_root,batch_limit)
     blank=hashlib.sha256(b'\xff'*WIDE_SAMPLE).hexdigest()
     results={}
     total=2*(len(WINDOWS)-1)
@@ -239,3 +241,37 @@ async def scan_workspace(client, timeout, refs, initial, sides, calibration):
                 digest_coverage_complete=True,route_binding_verified=False,
                 workspace_independent_readback_verified=False,atomic_snapshot_verified=False,
                 resume_verified=False,flash_allowed=False)
+
+
+async def scan_batch(client,timeout,refs,initial,sides,calibration,root,limit):
+    from airreps.workspace_map_progress import MapProgress
+    require(type(limit) is int and 1<=limit<=6,'Invalid workspace batch limit')
+    progress=MapProgress(root,refs,sides,WINDOWS,WIDE_SAMPLE)
+    # Recheck both calibration anchors before appending any observation.
+    for side in initial[0]:
+        old=progress.get(side,START)
+        require(old is None or old['sha256']==calibration['sides'][side]['workspace_sha256'],
+                'Previously observed workspace digest changed; start a new map after review')
+    for i,side in enumerate(initial[0]):
+        progress.save(side,START,calibration['sides'][side]['workspace_sha256'],'partner' if i else 'agent')
+    total=2*len(WINDOWS)
+    logging.info('Workspace checkpoint: %d/%d historical windows; up to %d new windows this session',progress.count,total,limit)
+    count=0
+    # Interleave physical sides, resolving current roles anew every session.
+    for address in WINDOWS[1:]:
+        for i,side in enumerate(initial[0]):
+            if progress.get(side,address) is not None: continue
+            if count==limit: return progress.snapshot()
+            partner=bool(i)
+            records=sides[side]['candidate_partitions']
+            logging.info('Workspace map %d/%d: %s at %#x, batch %d/%d',progress.count+1,total,side,address,count+1,limit)
+            require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed before workspace window')
+            first=await read_hash(client,timeout,records,address,partner=partner,length=WIDE_SAMPLE)
+            require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed between workspace window samples')
+            second=await read_hash(client,timeout,records,address,partner=partner,length=WIDE_SAMPLE)
+            require(first==second,'Workspace window hash samples differ')
+            require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after workspace window')
+            progress.save(side,address,first,'partner' if partner else 'agent')
+            count+=1
+            logging.info('Workspace map checkpoint saved: %d/%d',progress.count,total)
+    return progress.snapshot()
