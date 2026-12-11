@@ -18,8 +18,8 @@ from airreps.firmware_check import check
 from airreps.firmware_diff import load_original
 from airreps.fota_codec import padded_package
 from airreps.workspace_compare import compare, synthetic_snapshots
-from airreps.erase_model import prepare
-from airreps.fota_replay import replay
+from airreps.erase_model import prepare, FAULTS as ERASE_FAULTS
+from airreps.fota_replay import replay, FAULTS as PROGRAM_FAULTS
 
 SIDES=('left','right')
 SCENARIOS=('unknown','erased','matching_prefix','identical','dirty')
@@ -87,9 +87,58 @@ def diagnostic_protocol_crosscheck():
                 modern_program_profile_verified=False,flash_allowed=False)
 
 
+
+# Exact method bodies inspected in the supplied BullSuper primary DEX.
+W=SINGLE+'FotaStage_12_WriteFlash;->'
+WR=TWS+'FotaStage_22_WriteFlashRelay;->'
+I=SINGLE+'FotaStage_04_CheckIntegrityStorage;->'
+IR=TWS+'FotaStage_04_CheckIntegrityStorageRelay;->'
+B=factory.FOTA+'stage/FotaStage;->'
+MGR='(Lcom/airoha/libfota1562/Airoha1562FotaMgr;)V'
+PKT='Lcom/airoha/libbase/RaceCommand/packet/RacePacket;'
+STATUS='Lcom/airoha/libbase/RaceCommand/packet/PacketStatusEnum;'
+STORAGE_PINS={
+ W+'genRacePackets()V':'03943306b153d2fd29d401ba213aed4a6ffd08af7fb6ad8c2712983a1a7f1b51',
+ W+'isCompleted()Z':'f30b5b68286774bb394411de52999c7dbe478252315e91e9f4047d05705bf2fd',
+ W+'parsePayloadAndCheckCompeted(I[BBI)'+STATUS:'bd3a5ec8968801f1f167ac91712b667b08a9f751d90e74d4f731899b815a440f',
+ W+'placeCmd('+PKT+'Ljava/lang/String;)V':'2e34c25d2b888ca5f5c462d30503ccde97e20787307b6641c2199d47fbd4d3cf',
+ W+'<init>'+MGR:'b1132844f639b279eab217492286fee930ab1f53a498aced915d3d803a5cd68f',
+ WR+'<init>'+MGR:'16138b92af9278854a2f7a739d8002a6f48567b3cbd6ce3593a279a6bcedd97d',
+ WR+'placeCmd('+PKT+'Ljava/lang/String;)V':'9c77be46672746205305d4b82d92fc772c02dacef5653bc9a140ea9ff120cfc6',
+ factory.FOTA+'cmd/RaceCmdStoragePageProgram;-><init>(BB[Lcom/airoha/libfota1562/model/StoragePageData;)V':'1a9cc8df43daec84cc9c3ea91962c8df9124392ee060f11db30ff00cdd24ff36',
+ factory.FOTA+'model/StoragePageData;-><init>(B[B[B)V':'cecc9d8979f50c57c006cc7a79a696eb1f870177f6041d411e038696355f878a',
+ factory.FOTA+'model/StoragePageData;->toRaw()[B':'e3401a1ea233b0b808208d9bb49e1196add44087792b400c10ac7442120dc3a8',
+ B+'createWrappedRelayPacket('+PKT+')'+PKT:'33f3db0f44bef7038fd9af29605619e1771f24249cd192bfa81c99c81651bc3c',
+ B+'parsePayloadAndCheckCompeted(I[BBI)'+STATUS:'568d6d7e114daec6b7e492d921404b23bc4cdd70b06fff7ec7814604e18b40a9',
+ B+'updatePacketStatus(B)'+STATUS:'3ca1dd302ea31e1faac36bc67316d815072e917eb45a2cc02dc006209a72a90f',
+ I+'<init>'+MGR:'8fd43ac9bf2c559ff2ecf5eb010d6904233918e82e1b765dafe5215cf68817fb',
+ I+'placeCmd('+PKT+')V':'bdbfe73ee23cb03055c02c02a69c2bbdf7c2516e3eb12b176555989efb86a00a',
+ IR+'<init>'+MGR:'30fcc22e2a7c1a377a423060d4b1e69e1d7f72353f64316bedeaab2e47246a94',
+ IR+'placeCmd('+PKT+')V':'e42e2bd74cc5f2fc77adfb3eca47f9d28b9d581d748068a9cefee485fb441105',
+}
+
+
+def storage_protocol_observations():
+    """Static source facts; no modern write serializer or live acceptance."""
+    return dict(scope='static_bullsuper_storage_stage_observations',
+        source_method_pins=len(STORAGE_PINS),
+        page_program=dict(single_page_stage_observed=True,crc8_reference_observed=True,
+            partition_storage_type_read_from_record=True,address_keyed_packet_map=True,
+            completion_checks_packet_map_status=True,
+            sdk_status_values_marked_success=['0x00','0xd0','0xd1'],
+            sdk_success_proves_data_written=False,
+            duplicate_confirmation_safety_verified=False),
+        integrity=dict(recipient_storage_pair_list_observed=True,
+            inherited_generic_status_handler=True,host_digest_in_stage_request_observed=False,
+            host_readback_comparison_in_stage_observed=False),
+        relay_destination_selected_by_manager=True,
+        crc_algorithm_equivalence_verified=False,modern_program_profile_verified=False,
+        modern_integrity_profile_verified=False,actual_device_verified=False,flash_allowed=False)
+
+
 def merged_pins():
     result={}
-    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS):
+    for group in (factory.PINS,settings.PINS,queues.PINS,skip.PINS,PACKET_PINS,STORAGE_PINS):
         for sig,digest in group.items():
             require(sig not in result or result[sig]==digest,'Conflicting research method pins')
             result[sig]=digest
@@ -97,7 +146,8 @@ def merged_pins():
 
 
 def model(packages,hashes,agent,*,scenarios=None,background=False,
-          needs_filesystem=False,interrupt_at=None,program_fault_side=None):
+          needs_filesystem=False,interrupt_at=None,program_fault_side=None,
+          program_fault='wrong_readback',erase_fault_side=None,erase_fault=None):
     """Run one nominal transfer against synthetic bytes only.
 
     Ordinary control stages are placeholders, never synthetic device ACKs.
@@ -116,7 +166,12 @@ def model(packages,hashes,agent,*,scenarios=None,background=False,
     rows=queues.queue('transfer',agent,background=background)
     require(interrupt_at is None or type(interrupt_at) is int and 1<=interrupt_at<=len(rows),
             'Invalid interruption index')
-    require(interrupt_at is None or program_fault_side is None,'Choose one injected failure')
+    require(program_fault in PROGRAM_FAULTS and (program_fault_side is not None or program_fault=='wrong_readback'),
+            'Invalid program fault')
+    require((erase_fault_side is None and erase_fault is None) or
+            (erase_fault_side in SIDES and erase_fault in ERASE_FAULTS), 'Invalid erase fault')
+    require(sum(x is not None for x in (interrupt_at,program_fault_side,erase_fault_side))<=1,
+            'Choose one injected failure')
     snapshots={}
     for side in SIDES:
         padded_package(packages[side])
@@ -145,8 +200,13 @@ def model(packages,hashes,agent,*,scenarios=None,background=False,
             kind='synthetic_workspace_comparison'
         elif stage=='erase':
             require(side in comparisons,'Comparison must precede preparation')
-            memory,e=prepare(packages[side],snapshots[side])
+            injected=erase_fault if side==erase_fault_side else None
+            memory,e=prepare(packages[side],snapshots[side],fault=injected,
+                             fault_at=1 if injected else None)
             erasures[side]=e
+            if not e['preparation_complete']:
+                failure=dict(index=row['index'],side=side,stage=stage,reason='synthetic_erase_failed')
+                break
             require(memory is not None and e['preparation_complete'] and
                     e['confirmed_erase_sectors']==comparisons[side]['modeled_erase_sectors'],
                     'Synthetic preparation mismatch')
@@ -154,12 +214,13 @@ def model(packages,hashes,agent,*,scenarios=None,background=False,
             kind='synthetic_sector_preparation'
         elif stage=='program':
             require(side in prepared,'Preparation must precede replay')
+            injected=program_fault if side==program_fault_side else None
             p=replay(packages[side],partner=row['role']=='partner',
-                     fault='wrong_readback' if side==program_fault_side else None,
+                     fault=injected,fault_at=1 if injected not in (None,'wrong_readback') else None,
                      prepared_workspace=prepared[side])
             transfers[side]=p
             if not p['replay_complete'] or not p['simulated_readback_verified']:
-                failure=dict(index=row['index'],side=side,stage=stage,reason='synthetic_readback_failed')
+                failure=dict(index=row['index'],side=side,stage=stage,reason='synthetic_readback_failed' if injected=='wrong_readback' else 'synthetic_program_failed')
                 break
             require(p['confirmed_pages']==p['expected_pages']==p['requests_attempted']==
                     comparisons[side]['modeled_program_pages'] and
@@ -233,6 +294,33 @@ def exercise():
                 flash_allowed=False)
 
 
+def exercise_storage_faults():
+    packages={'left':b'A'*4096,'right':b'B'*4096}
+    hashes={s:hashlib.sha256(b).hexdigest() for s,b in packages.items()}
+    cases=0
+    for agent in SIDES:
+        for background in (False,True):
+            for side in SIDES:
+                for fault in ERASE_FAULTS:
+                    r=model(packages,hashes,agent,background=background,
+                            scenarios=dict.fromkeys(SIDES,'dirty'),
+                            erase_fault_side=side,erase_fault=fault)
+                    require(r['failed_stage']['stage']=='erase' and r['failed_stage']['side']==side
+                            and side not in r['page_models'] and not r['synthetic_transfer_complete']
+                            and r['automatic_retries']==0 and not r['flash_allowed'],
+                            'Unexpected synthetic erase fault outcome')
+                    cases+=1
+                for fault in PROGRAM_FAULTS:
+                    r=model(packages,hashes,agent,background=background,
+                            program_fault_side=side,program_fault=fault)
+                    require(r['failed_stage']['stage']=='program' and r['failed_stage']['side']==side
+                            and side not in r['synthetic_marker_sides']
+                            and not r['synthetic_transfer_complete'] and r['automatic_retries']==0
+                            and not r['flash_allowed'],'Unexpected synthetic program fault outcome')
+                    cases+=1
+    return dict(cases=cases,stopped=cases,automatic_retries=0,flash_allowed=False)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--self-test',action='store_true',help='Run synthetic matrix without any input files')
@@ -243,7 +331,7 @@ def main():
         paths=(a.apk,a.archive,a.left,a.right)
         if a.self_test:
             require(all(x is None for x in paths),'Self-test accepts no files')
-            print(json.dumps(exercise(),indent=2))
+            print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults()),indent=2))
             return 0
         require(all(x is not None for x in paths),'Provide APK, original archive and both firmware files')
         evidence=factory.source_check(a.apk,pins=merged_pins(),offer_sites=queues.OFFER_SITES)
@@ -260,6 +348,8 @@ def main():
         require(all(r['synthetic_transfer_complete'] for r in runs),'Nominal synthetic model failed')
         print(json.dumps(dict(source_check=evidence,target=checked['target'],
             diagnostic_protocol_crosscheck=diagnostic_protocol_crosscheck(),
+            storage_protocol_observations=storage_protocol_observations(),
+            storage_fault_matrix=exercise_storage_faults(),
             package_sha256=hashes,original_archive_integrity_checked=True,
             erased_workspace_assumed_for_nominal_runs=True,
             nominal_runs=runs,synthetic_fault_matrix=exercise(),
