@@ -133,3 +133,26 @@ class VirtualJournalTests(unittest.TestCase):
         r=json.loads(out.getvalue())
         self.assertTrue(r['manual_review_required'])
         self.assertFalse(r['resume_allowed'])
+
+    def test_recompute_plan_with_exact_inputs(self):
+        r=run(PACKAGES,HASHES,DIRTY,'left',commit=True,journal_path=self.path)['retained_journal']
+        self.assertTrue(r['plan_matches_supplied_inputs'])
+        self.assertFalse(j.inspect(self.path)['plan_matches_supplied_inputs'])
+        with self.assertRaisesRegex(ValueError,'input digest'):
+            j.inspect(self.path,packages=PACKAGES,snapshots=dict(DIRTY,left=b'x'*len(DIRTY['left'])))
+        # Even a valid re-chained journal can contain altered request digests.
+        rows=[json.loads(line) for line in self.path.read_bytes().splitlines()]
+        rows[0]['payload']['plan'][0]['request_sha256']='0'*64
+        for row in rows[1:]:
+            if row['kind'] in ('begin','confirm') and row['payload']['exchange']==1:
+                row['payload']['request_sha256']='0'*64
+        previous=ZERO
+        raw=[]
+        for i,row in enumerate(rows):
+            record=chain(i,previous,row['kind'],row['payload'])
+            raw.append(canonical(record)+bytes((10,)))
+            previous=record['sha256']
+        self.path.write_bytes(b''.join(raw))
+        self.assertEqual(j.inspect(self.path)['state'],'complete')
+        with self.assertRaisesRegex(ValueError,'plan differs from supplied inputs'):
+            j.inspect(self.path,packages=PACKAGES,snapshots=DIRTY)
