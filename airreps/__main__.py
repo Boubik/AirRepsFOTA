@@ -17,6 +17,8 @@ COMMANDS = {
     'diagnostic-bundle': ('diagnostic_bundle', 'Capture a private single-session diagnostic bundle'),
     'diagnostic-inspect': ('diagnostic_compare', 'Validate a retained diagnostic bundle offline'),
     'diagnostic-compare': ('diagnostic_compare', 'Compare two retained diagnostic bundles offline'),
+    'apk-compare': ('apk_compare', 'Compare two APK inventories offline'),
+    'btsnoop-inspect': ('btsnoop_import', 'Analyze selected ACL/ATT traffic in HCI UART capture'),
     'apk-inventory': ('apk_inventory', 'Inspect APK DEX class inventory offline'),
     'race-catalog': ('race_catalog', 'List known RACE command families and evidence'),
     'race-capture': ('race_capture', 'Analyze captured RACE payload chunks offline'),
