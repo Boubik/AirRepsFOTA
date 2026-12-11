@@ -116,7 +116,8 @@ def inspect(path):
             require(payload==asdict(tx.begin()) and type(payload.get('index')) is int
                     and type(payload.get('status')) is int,'Journal begin mismatch')
         elif kind=='confirm':
-            require(tx.pending is not None and set(payload)==set(asdict(tx.pending)),
+            require(tx.pending is not None and set(payload)==set(asdict(tx.pending))
+                    and type(payload.get('index')) is int and type(payload.get('status')) is int,
                     'Missing or invalid confirmation')
             require(tx.accept(Event(**payload)),'Journal confirmation rejected')
         elif kind=='abort':
