@@ -107,3 +107,52 @@ def validate_faults():
                     cases+=1
     return dict(cases_checked=cases,synthetic_small_packages=True,
                 no_simulated_commit_on_transfer_failure=True,flash_allowed=False)
+
+
+def validate_control_faults():
+    """Exercise every modeled control fault at every side/role boundary.
+
+    These cases use synthetic status-only replies and small distinct packages.
+    A confirmed Partner commit may precede an Agent commit failure; it must
+    remain visible as a partial outcome, never be reported as a rollback.
+    """
+    from airreps.fota_plan import queue
+    from airreps.transaction_guard import MUTATING_STAGES
+
+    packages={'left':b'L'*4097,'right':b'R'*4097}
+    hashes={s:hashlib.sha256(data).hexdigest() for s,data in packages.items()}
+    cases=0
+    partial_commits=0
+    for agent in packages:
+        steps=queue(agent)
+        for index, step in enumerate(steps):
+            stage,side=step['stage'],step['side']
+            if stage not in PROFILE:
+                continue
+            faults=CONTROL_FAULTS+ (('battery_low',) if stage=='commit' else ())
+            prefix=steps[:index]
+            prior_controls=[(s['side'],s['stage'],s['role']) for s in prefix if s['stage'] in PROFILE]
+            prior_commits=[s['side'] for s in prefix if s['stage']=='commit']
+            ambiguous=bool(prior_commits) or stage in MUTATING_STAGES
+            reconcile=ambiguous or any(s['stage'] in MUTATING_STAGES for s in prefix)
+            for fault in faults:
+                r=run(packages,hashes,agent,control_fault=(side,stage,fault))
+                require(r['simulation_complete'] is False
+                        and r['stages_confirmed']==index
+                        and r['failure_stage']=={'side':side,'stage':stage}
+                        and r['terminal_reason']=='fota_fail'
+                        and bool(r['control_plane_error'])
+                        and r['data_plane_error'] is None
+                        and r['simulated_commits']==prior_commits
+                        and [(c['side'],c['stage'],c['route']) for c in r['control_replays']]==prior_controls
+                        and r['ambiguous_mutation'] is ambiguous
+                        and r['requires_reconciliation'] is reconcile
+                        and r['automatic_retries']==0
+                        and r['resume_verified'] is False
+                        and r['flash_allowed'] is False,
+                        'Control fault advanced or misclassified transaction')
+                cases+=1
+                partial_commits+=bool(prior_commits)
+    return dict(cases_checked=cases,partial_commit_cases=partial_commits,
+                synthetic_small_packages=True,exact_confirmed_prefix_checked=True,
+                no_automatic_retry_or_resume=True,flash_allowed=False)
