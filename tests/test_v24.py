@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 import unittest
 from unittest.mock import AsyncMock, patch
 from airreps.fota_info import collect_with_reconnect, new_report
@@ -49,10 +50,9 @@ class ReconnectTests(unittest.IsolatedAsyncioTestCase):
 
 class CatalogTests(unittest.TestCase):
     def test_real_packages(self):
-        fixtures=Path(os.environ.get('FOTA_FIXTURES','fixtures'))
         for v in ('153','190'):
-            left=next(fixtures.rglob('*'+v+'_left_FotaPackage.bin'),None)
-            right=next(fixtures.rglob('*'+v+'_right_FotaPackage.bin'),None)
+            left=firmware_fixture(v,'left')
+            right=firmware_fixture(v,'right')
             if not left or not right: self.skipTest('Private firmware packages unavailable')
             r=check(left,right)
             self.assertTrue(r['catalog_hashes_match']); self.assertFalse(r['vendor_authenticity_verified']); self.assertFalse(r['flash_allowed'])
