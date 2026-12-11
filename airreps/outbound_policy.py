@@ -57,8 +57,8 @@ def validate(raw):
         _require(payload==struct.pack('<BBBI',1,255,0,0x244000))
         return 'workspace_status'
     if command==b'\x31\x04':
-        _require(payload in tuple(struct.pack('<BBBII',1,255,0,address,4096)
-                                  for address in (0x15000,0x244000)))
+        _require(payload in tuple(struct.pack('<BBBII',1,255,0,address,length)
+                                  for address in (0x15000,0x244000) for length in (4096,16384)))
         return 'workspace_hash'
     raise ValueError('Outbound RACE policy rejected command')
 
