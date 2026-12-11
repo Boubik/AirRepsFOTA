@@ -73,7 +73,10 @@ def source_check(path, *, pins=PINS, offer_sites=None):
         d=z.read('classes.dex')
     require(hashlib.sha256(d).hexdigest()==DEX_SHA256,'Unexpected primary DEX digest')
     found=[]
-    for prefix in (SDK,FOTA):
+    prefixes=(SDK,FOTA)
+    if any(sig.startswith('Lcom/airoha/libutils/CRC8;->') for sig in pins):
+        prefixes+=('Lcom/airoha/libutils/CRC8;',)
+    for prefix in prefixes:
         found.extend(methods(d,class_prefix=prefix)['methods'])
     report=dict(apk_sha256=APK_SHA256,dex_sha256=DEX_SHA256,
                 matched_method_bodies=verify_methods(found,pins=pins),publisher_authenticity_verified=False)
