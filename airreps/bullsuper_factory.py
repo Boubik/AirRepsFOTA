@@ -39,18 +39,18 @@ CONTROLLERS={
 }
 
 
-def verify_methods(inventory):
+def verify_methods(inventory, *, pins=PINS):
     actual={}
     for m in inventory:
         sig=m['signature']
-        if sig in PINS:
+        if sig in pins:
             require(sig not in actual,'Duplicate pinned method')
             actual[sig]=m['instruction_sha256']
-    require(actual==PINS,'Pinned factory or handler instruction body mismatch')
+    require(actual==pins,'Pinned factory or handler instruction body mismatch')
     return len(actual)
 
 
-def source_check(path):
+def source_check(path, *, pins=PINS):
     with Path(path).open('rb') as f:
         raw=f.read(MAX_APK+1)
     require(0<len(raw)<=MAX_APK and hashlib.sha256(raw).hexdigest()==APK_SHA256,
@@ -63,7 +63,7 @@ def source_check(path):
     for prefix in (SDK,FOTA):
         found.extend(methods(d,class_prefix=prefix)['methods'])
     return dict(apk_sha256=APK_SHA256,dex_sha256=DEX_SHA256,
-                matched_method_bodies=verify_methods(found),publisher_authenticity_verified=False)
+                matched_method_bodies=verify_methods(found,pins=pins),publisher_authenticity_verified=False)
 
 
 def describe(chip,protocol,*,connector_available,chip_initialized):
