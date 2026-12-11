@@ -93,3 +93,22 @@ python -m airreps diagnostic-inspect diagnostics-044
 ```
 
 Use a new destination each time; use the same existing reference and backup paths. The resulting `probe.json` and `info.json` can be used with combined-preflight. Stop on an incomplete bundle and preserve it locally. Optional workspace experiments remain explicitly opt-in; do not enable them for the first baseline. Compare two successful captures with `python -m airreps diagnostic-compare diagnostics-044 diagnostics-045` (the names are examples, not mandatory versions). Raw reports contain private identity fields. Do not upload them unredacted. No firmware writes or recovery are authorized.
+
+
+## Consolidated qualification (0.60.0)
+
+First, run without hardware:
+
+```sh
+python -m airreps --version
+python -m unittest discover -s tests -v
+python -m airreps ex1562-lab --self-test
+```
+
+When the pair is available, run `backup --check-only` and then `diagnostic-bundle` with three cycles as above. Stop on error. After a complete bundle, run the offline qualification using retained private inputs and the original firmware filenames:
+
+```sh
+python -m airreps ex1562-lab BullSuper.apk ORIGINAL_ARCHIVE.zip LEFT_153.bin RIGHT_153.bin --bundle diagnostics-044 > qualification-060.json
+```
+
+This combines the pinned source, candidate/backup cross-check and synthetic laboratory with sealed retained diagnostics. The JSON qualification summary reports observation blockers. A nonzero exit means a failed check or inconsistent observations; preserve stderr and the report. A zero exit is NOT permission to flash. The reference archive is not a verified recovery image. All command examples remain read-only toward the earbuds, and no actual update is part of this checklist. The stricter shared query deadline and late-notification checks require real-hardware regression; do not compensate by blindly retrying a failed query.
