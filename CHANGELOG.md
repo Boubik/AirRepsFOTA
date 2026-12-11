@@ -2,6 +2,10 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.1
+
+- Add a staged first-regression shell runner with private exclusive output directories, separate stdout/stderr for each command, stop-on-error and explicit phase prerequisites. Reuses the existing offline and read-only commands, no new device operations. Four mock CLI regression tests.
+
 ## 0.67.0
 
 - Final offline release audit: require paired FOTA states, installed versions and partition layouts to agree in combined preflight, even when each side matches its respective information capture.
