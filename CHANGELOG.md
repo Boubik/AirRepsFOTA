@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.66.0
+
+- Add an exclusive, bounded, SHA-256 chained virtual exchange journal. Persist each planned request digest before apply and its confirmation after validation/readback; detect torn/changed records, invalid ordering, unfinished exchanges and external-head mismatch. Model three crash boundaries for every exchange and both role mappings (108 cases). No automatic retry or resume.
+- Add privileged abstract boot and restoration trials with separate synthetic installed originals and staged candidates. Model mixed images after an ambiguous commit and interrupted restoration; verify original bytes and hashes. The independent restoration primitive is assumed, not an implemented hardware recovery path (30 cases).
+- Integrate both matrices and optional retained journals into `ex1562-lab`; add read-only journal inspection and 15 regression tests. No live mutation permission, actual reset or hardware recovery.
+
 ## 0.65.0
 
 - Add a stateful, isolated in-memory virtual AB1562 pair and host transaction harness. Decode actual fixture bytes, enforce synthetic per-side start/transaction/unlock/integrity/marker state transitions, model sector erasure and page programming in independent virtual memories, and check full padded readback before markers and optional virtual commit.
