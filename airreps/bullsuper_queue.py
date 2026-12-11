@@ -59,8 +59,9 @@ OFFER_SITES={
 }
 PHASES=('transfer','filesystem','commit','reset')
 # These classifications are conservative project policy, not vendor proofs.
-READ_STAGES=frozenset(('battery','available_destinations','query_partition','query_state',
-                       'erase_status','compare_partition','check_integrity','compare_filesystem'))
+READ_STAGES=frozenset(('battery','available_destinations','query_partition','query_state'))
+# Other stages have unverified or mutating effects; even a diagnostic name
+# is not proof that BullSuper sends the exact allowed S505 request.
 
 
 def queue(phase,agent,*,background=False):
