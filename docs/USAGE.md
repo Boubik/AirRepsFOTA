@@ -159,3 +159,16 @@ Run the same `python -m airreps fota-info` command after stopping backup. The di
 During guarded backup, press Ctrl+C once to request a pause. The current group (up to four 4 KiB checkpoints) finishes both reads and all identity checks before being saved, provided the transport remains healthy. The program then leaves the BLE context, prints the verified checkpoint count and exits with status 130 when paused. A second Ctrl+C invokes normal interrupt cancellation. If a transport failure occurs while pausing, discard unfinished data and do not reconnect. Validation errors still stop the program. Previously published checkpoints remain intact. No new group begins after the stop request is observed. A pause during discovery or readiness can take until the current bounded operation returns.
 
 For comparison, the earlier v0.25 log stopped during the second Agent read with 432/501 checkpoints. Subsequent diagnostic connections showed missing service discovery and Partner relay 0xff. Causality is unproven; graceful shutdown addresses one possible contributor. [Bleak troubleshooting](https://bleak.readthedocs.io/en/stable/troubleshooting.html) recommends a single asyncio loop, and [issue #1969](https://github.com/hbldh/bleak/issues/1969) describes a macOS notification-state reconnect issue. Backup and fota-info now use one loop for device selection and communication. We have not verified the installed Bleak version or the underlying cause of the Partner rejection.
+
+
+## Completed-backup export (0.27.0)
+
+After backup has stopped, run firmware-check with the original .153 left/right files and append:
+
+```sh
+--audit-backup --export backups/S505-original-target-sections.zip
+```
+
+The complete command starts with python -m airreps firmware-check LEFT RIGHT. Export requires the complete 501-block backup plus identity reference, successful pinned catalog check and audit, and a new ZIP destination. The archive contains original target-section bytes for both earbuds, a manifest with addresses and SHA-256, and no padding for missing flash regions. On POSIX the temporary/archive file is private (0600). The filesystem must support hard links for exclusive publication. Keep the archive private and retain a separate copy of the original checkpoint directories. The archive is not an installable firmware package or proven recovery image.
+
+For repeated Partner relay rejection, the tested pair recovered after about a minute with both buds in the closed case on charge, then reopening during scan. Do not alter case or power during a live transfer. The new FOTA info logs each individual battery route and its following identity check.

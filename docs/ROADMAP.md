@@ -11,7 +11,8 @@
 
 ## Next
 
-- [ ] Complete and audit the .153 target-section backup.
+- [x] Complete .153 target-section backup on the tested pair.
+- [ ] Run independent candidate audit and private export.
 - [x] Implement bounded multi-page benchmark and adaptive BLE connection timeout.
 - [x] Verify early-exit scan and larger read sizes on the identity sector of both earbuds.
 - [x] Implement default 4 KiB backup reads with per-session cross-check and 256-byte opt-out.
@@ -21,7 +22,7 @@
 - [x] Verify grouped backup on hardware (partial coverage; not a completed backup).
 - [ ] Verify extended fast backup and optional audio activity on hardware.
 - [x] Implement unified read-only FOTA information collector.
-- [ ] Verify destination/battery queries over BLE on tested hardware.
+- [x] Verify destination and direct/relayed role-0 battery queries over BLE on tested hardware.
 - [ ] Establish battery mapping, charging/case telemetry and any documented keep-awake behavior.
 - [ ] Corroborate TWS FOTA transaction semantics and upgrade path (see [research ledger](FOTA_RESEARCH.md)).
 - [ ] Establish a real recovery mechanism.

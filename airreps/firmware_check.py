@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from airreps.airreps_fota import pair, require
 from airreps.backup_audit import audit
+from airreps.backup_export import export_sections
 
 CATALOG = 'https://github.com/rcky844/AirFirmwareDL/blob/cbf41944bd087700751cac835a4939e4f0c1a41b/checksums.json'
 HASHES = {
@@ -41,11 +42,15 @@ def main():
     p.add_argument('left', type=Path)
     p.add_argument('right', type=Path)
     p.add_argument('--audit-backup', action='store_true', help='Also audit existing .153 checkpoints; stop active backup first')
+    p.add_argument('--export', type=Path, help='After a complete .153 audit, export original sections to a new private ZIP')
     p.add_argument('--reference', type=Path, default=Path('backups/identity-sector-01'))
     p.add_argument('--out', type=Path, default=Path('backups/range-pilot-01'))
     a = p.parse_args()
     try:
+        require(a.export is None or a.audit_backup, '--export requires --audit-backup')
         result = check(a.left,a.right,refdir=a.reference if a.audit_backup else None,root=a.out if a.audit_backup else None)
+        if a.export is not None:
+            result['export'] = export_sections(a.export,a.reference,a.out,result)
         print(json.dumps(result,indent=2))
     except Exception as exc:
         print(f'ERROR: {type(exc).__name__}: {exc}',file=sys.stderr)

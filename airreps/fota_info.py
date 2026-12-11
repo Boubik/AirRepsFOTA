@@ -87,13 +87,16 @@ def new_report():
 
 
 async def collect(client, timeout, refs, report, *, initial=None):
+    report['phase'] = 'initial_binding'
     logging.info('Checking both live identities against the local backup')
     if initial is None:
         initial = await bind(client, timeout, refs)
     report['initial_reference_binding_verified'] = True
     logging.info('Querying available TWS destinations (experimental BLE query)')
+    report['phase'] = 'destinations'
     report['available_destinations'] = await read_destinations(client, timeout)
     logging.info('Reading FOTA identity, version, partition and state information')
+    report['phase'] = 'fota_queries'
     report['sides'] = summarize_queries(await session(client, TWS_SEQUENCE, timeout), initial)
     logging.info('Reading battery role 0 on Agent and Partner twice (sensor mapping unverified)')
     levels, remote = [], []
@@ -101,17 +104,26 @@ async def collect(client, timeout, refs, report, *, initial=None):
                              agent_side=initial[0][0], partner_side=initial[0][1],
                              route_binding_verified=False, physical_mapping_verified=False,
                              left_percent=None, right_percent=None, case_percent=None, charging=None)
-    for _ in range(2):
+    for i in range(1,3):
+        report['phase'] = f'battery_agent_{i}'
+        logging.info('  Battery sample %d/2: Agent (%s)', i, initial[0][0])
         levels.append(await read_battery(client, timeout))
+        report['phase'] = f'bind_after_agent_{i}'
+        logging.info('  Agent route returned %d%%; verifying identities', levels[-1])
         require(await bind(client, timeout, refs, expected=initial) == initial,
                 'Roles changed between battery samples')
+        report['phase'] = f'battery_partner_{i}'
+        logging.info('  Battery sample %d/2: Partner (%s)', i, initial[0][1])
         remote.append(await read_battery(client, timeout, partner=True))
+        report['phase'] = f'bind_after_partner_{i}'
+        logging.info('  Partner route returned %d%%; verifying identities', remote[-1])
         require(await bind(client, timeout, refs, expected=initial) == initial,
                 'Roles changed between battery samples')
+    report['phase'] = 'final_binding'
     require(await bind(client, timeout, refs, expected=initial) == initial,
             'Identity changed during FOTA information collection')
     report['battery']['route_binding_verified'] = True
-    report.update(information_complete=True, reference_binding_verified=True)
+    report.update(information_complete=True, reference_binding_verified=True, phase='complete')
     return report
 
 
@@ -123,6 +135,7 @@ async def collect_with_reconnect(address, timeout, refs, report, reconnects=3):
         report.clear()
         report.update(new_report(), reconnects=attempt, prior_transport_errors=list(failures))
         async def verify(client, reply_timeout):
+            report['phase'] = 'readiness'
             ready = await readiness(client, reply_timeout, refs)
             initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
             return await collect(client, reply_timeout, refs, report, initial=initial)
@@ -132,10 +145,12 @@ async def collect_with_reconnect(address, timeout, refs, report, reconnects=3):
             report.update(information_complete=False, reference_binding_verified=False)
             if not recoverable(exc) or attempt == reconnects:
                 raise
-            failures.append(f'{type(exc).__name__}: {exc}')
+            failures.append(f'{type(exc).__name__}: {exc} (phase={report.get("phase", "connect")})')
             delay = min(5 * 2**attempt, 30)
             logging.warning('FOTA info interrupted (%s); fresh session %d/%d in %ds. Reopen case during scan if asleep.',
                             exc, attempt+1, reconnects, delay)
+            if isinstance(exc, (TimeoutError, ConnectionError)) or '0xff' in str(exc).lower():
+                logging.info('If repeated failures persist, stop, close case with both buds seated and charge about 60s; reopen for scan.')
             await asyncio.sleep(delay)
 
 

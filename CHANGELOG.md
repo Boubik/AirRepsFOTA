@@ -2,6 +2,13 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.27.0
+
+- Record complete 501-block target backup and successful dual-route battery query on hardware. The identity sector is additional; recovery is not demonstrated.
+- Document observed recovery workaround: close both earbuds in a charging case for about one minute, then reopen during scan. Cause not established.
+- Report exact diagnostic phase and per-route battery samples without weakening identity checks.
+- Add optional private verified ZIP export of the eight original target sections to firmware-check --audit-backup --export. No firmware writes or recovery commands.
+
 ## 0.26.0
 
 - First Ctrl+C in guarded backup requests a cooperative stop at the next fully verified checkpoint-group boundary; the second uses ordinary interrupt cancellation. No incomplete group is published.
