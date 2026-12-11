@@ -2,12 +2,13 @@
 # First regression only: offline checks, read-only pair binding and evidence.
 # Run from the repository root. Each stage uses a new private directory.
 set -eu
+set -o pipefail
 umask 077
 PYTHON="${PYTHON:-python}"
 
 usage() {
     cat >&2 <<'EOF'
-Usage (from repository root):
+Usage (from repository root; optional leading --verbose):
   bash scripts/first-regression.sh offline RUN_DIR [BullSuper.apk]
   bash scripts/first-regression.sh hardware RUN_DIR ADDRESS REFERENCE BACKUP_DIR
   bash scripts/first-regression.sh qualify RUN_DIR BullSuper.apk ORIGINAL.zip LEFT.bin RIGHT.bin
@@ -18,6 +19,11 @@ EOF
     exit 2
 }
 
+verbose=0
+if [ "${1:-}" = '--verbose' ]; then
+    verbose=1
+    shift
+fi
 [ "$#" -ge 2 ] || usage
 [ -f VERSION ] && [ -d airreps ] || { echo 'Run from the repository root.' >&2; exit 2; }
 mode="$1"
@@ -30,7 +36,9 @@ step() {
     label="$1"
     shift
     printf 'Running %s ...\n' "$label"
-    if "$PYTHON" "$@" >"$stage/$label.stdout" 2>"$stage/$label.stderr"; then
+    # Keep JSON stdout clean; show stderr live and retain its exact stream.
+    # pipefail prevents tee from hiding a failed Python command.
+    if "$PYTHON" "$@" 2>&1 >"$stage/$label.stdout" | tee "$stage/$label.stderr" >&2; then
         printf 'OK: %s\n' "$label"
     else
         status=$?
@@ -48,7 +56,11 @@ case "$mode" in
         mkdir -m 700 "$root"
         mkdir -m 700 "$stage"
         step version -m airreps --version
-        step unit-tests -m unittest discover -s tests -v
+        if [ "$verbose" -eq 1 ]; then
+            step unit-tests -m unittest discover -s tests -v
+        else
+            step unit-tests -m unittest discover -s tests
+        fi
         step self-test -m airreps ex1562-lab --self-test --journal-dir "$stage/virtual"
         if [ "$#" -eq 1 ]; then
             step source -m airreps ex1562-lab --source-only "$1"
@@ -61,8 +73,15 @@ case "$mode" in
         [ -f "$root/offline/ok" ] || { echo 'Offline stage has not completed.' >&2; exit 2; }
         [ -f "$2/manifest.json" ] && [ -d "$3" ] || { echo 'Existing identity reference and backup directory required.' >&2; exit 2; }
         mkdir -m 700 "$stage"
-        step binding -m airreps backup --check-only --address "$1" --reference "$2" --out "$3" --reconnects 0 --connect-attempts 1
-        step bundle -m airreps diagnostic-bundle "$stage/diagnostics" --address "$1" --reference "$2" --out "$3" --cycles 3
+        printf '%s\n' 'Keep both earbuds in the open, unplugged case; audio connected to Mac; do not move the lid during the test.'
+        printf '%s\n' 'Read-only diagnostics; up to two connection attempts before any diagnostic query; no session retries.'
+        if [ "$verbose" -eq 1 ]; then
+            step binding -m airreps backup --check-only --address "$1" --reference "$2" --out "$3" --reconnects 0 --connect-attempts 2 --verbose
+            step bundle -m airreps diagnostic-bundle "$stage/diagnostics" --address "$1" --reference "$2" --out "$3" --cycles 3 --connect-attempts 2 --verbose
+        else
+            step binding -m airreps backup --check-only --address "$1" --reference "$2" --out "$3" --reconnects 0 --connect-attempts 2
+            step bundle -m airreps diagnostic-bundle "$stage/diagnostics" --address "$1" --reference "$2" --out "$3" --cycles 3 --connect-attempts 2
+        fi
         step inspect -m airreps diagnostic-inspect "$stage/diagnostics"
         ;;
     qualify)
