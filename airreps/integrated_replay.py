@@ -4,6 +4,7 @@ Program and integrity consume actual offline data-plane evidence. Selected
 control stages use legacy request codecs and synthetic confirmations. No live transaction or recovery API.
 """
 from dataclasses import replace
+from contextlib import nullcontext
 import hashlib
 
 from airreps.airreps_fota import require
@@ -12,10 +13,11 @@ from airreps.fota_replay import replay, FAULTS
 from airreps.workspace_compare import compare, synthetic_snapshots
 from airreps.erase_model import prepare, FAULTS as ERASE_FAULTS
 from airreps.transaction_guard import Transaction
+from airreps.transaction_journal import Journal
 from airreps.control_codec import PROFILE, FAULTS as CONTROL_FAULTS, replay_control
 
 
-def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, control_fault=None, workspace_snapshots=None, erase_fault=None):
+def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, control_fault=None, workspace_snapshots=None, erase_fault=None, journal_path=None):
     # Lazy import avoids a module-level dependency cycle.
     from airreps.fota_plan import queue
     require(set(packages)==set(hashes)=={'left','right'}, 'Both physical packages required')
@@ -50,72 +52,79 @@ def run(packages, hashes, agent, *, fault_side=None, fault=None, fault_at=None, 
     erase_replays={}
     failure_stage=None
     error=None
-    for _ in tx.steps:
-        event=tx.begin()
-        side=event.side
-        if event.stage in PROFILE:
-            try:
-                r=replay_control(event.stage,partner=event.role=='partner',
-                                 fault=control_fault[2] if control_fault is not None and control_fault[:2]==(side,event.stage) else None)
-                controls.append(dict(r,side=side))
-            except ValueError as exc:
+    with (Journal(journal_path,agent,hashes) if journal_path is not None else nullcontext(None)) as journal:
+        for _ in tx.steps:
+            event=tx.begin()
+            if journal is not None:
+                journal.begin(event)
+            side=event.side
+            if event.stage in PROFILE:
+                try:
+                    r=replay_control(event.stage,partner=event.role=='partner',
+                                     fault=control_fault[2] if control_fault is not None and control_fault[:2]==(side,event.stage) else None)
+                    controls.append(dict(r,side=side))
+                except ValueError as exc:
+                    failure_stage=dict(side=side,stage=event.stage)
+                    control_error=str(exc)
+                    tx.cancel('fota_fail')
+                    break
+            if event.stage=='compare_partition':
+                comparison=compare(packages[side],snapshots[side])
+                comparisons[side]=comparison
+                if not comparison['model_resolved']:
+                    failure_stage=dict(side=side,stage=event.stage)
+                    error='Unknown synthetic workspace contents'
+                    tx.cancel('fota_fail')
+                    break
+                expected_pages[side]=comparison['modeled_program_pages']
+            elif event.stage=='erase':
+                require(side in comparisons and side not in prepared, 'Missing or duplicate workspace preparation')
+                injected=erase_fault if erase_fault is not None and erase_fault[0]==side else None
+                memory,erasure=prepare(packages[side],snapshots[side],
+                                       fault=injected[1] if injected else None,
+                                       fault_at=injected[2] if injected else None)
+                erase_replays[side]=erasure
+                require(erasure['expected_erase_sectors']==comparisons[side]['modeled_erase_sectors'],
+                        'Modeled erase count mismatch')
+                if not erasure['preparation_complete']:
+                    failure_stage=dict(side=side,stage=event.stage)
+                    error='Synthetic erase confirmation or readback unavailable'
+                    tx.cancel('fota_fail')
+                    break
+                require(memory is not None and erasure['confirmed_erase_sectors']==erasure['expected_erase_sectors']
+                        and hashlib.sha256(memory).hexdigest()==erasure['prepared_sha256'],
+                        'Incomplete synthetic erase evidence')
+                prepared[side]=memory
+            elif event.stage=='program':
+                require(side in prepared and side not in transfers, 'Program without modeled preparation or duplicate program')
+                r=replay(packages[side],partner=event.role=='partner',
+                         fault=fault if side==fault_side else None,
+                         fault_at=fault_at if side==fault_side else None,
+                         prepared_workspace=prepared[side])
+                transfers[side]=r
+                if not (r.get('replay_complete') is True and
+                        r.get('simulated_readback_verified') is True and
+                        r.get('route')==event.role and
+                        r.get('confirmed_pages')==r.get('expected_pages')==r.get('requests_attempted')==expected_pages[side] and
+                        r.get('automatic_retries')==0 and
+                        r.get('reconstructed_package_sha256')==hashes[side]):
+                    failure_stage=dict(side=side,stage=event.stage)
+                    error=r.get('error') or 'Program replay evidence mismatch'
+                    tx.cancel('fota_fail')
+                    break
+                evidence[side]=r['reconstructed_package_sha256']
+            elif event.stage=='check_integrity':
+                # Do not manufacture an integrity confirmation from the expected
+                # manifest. It must be derived from successful replay/readback.
+                event=replace(event,package_sha256=evidence.get(side))
+            if not tx.accept(event):
                 failure_stage=dict(side=side,stage=event.stage)
-                control_error=str(exc)
-                tx.cancel('fota_fail')
+                error=tx.report()['terminal_reason']
                 break
-        if event.stage=='compare_partition':
-            comparison=compare(packages[side],snapshots[side])
-            comparisons[side]=comparison
-            if not comparison['model_resolved']:
-                failure_stage=dict(side=side,stage=event.stage)
-                error='Unknown synthetic workspace contents'
-                tx.cancel('fota_fail')
-                break
-            expected_pages[side]=comparison['modeled_program_pages']
-        elif event.stage=='erase':
-            require(side in comparisons and side not in prepared, 'Missing or duplicate workspace preparation')
-            injected=erase_fault if erase_fault is not None and erase_fault[0]==side else None
-            memory,erasure=prepare(packages[side],snapshots[side],
-                                   fault=injected[1] if injected else None,
-                                   fault_at=injected[2] if injected else None)
-            erase_replays[side]=erasure
-            require(erasure['expected_erase_sectors']==comparisons[side]['modeled_erase_sectors'],
-                    'Modeled erase count mismatch')
-            if not erasure['preparation_complete']:
-                failure_stage=dict(side=side,stage=event.stage)
-                error='Synthetic erase confirmation or readback unavailable'
-                tx.cancel('fota_fail')
-                break
-            require(memory is not None and erasure['confirmed_erase_sectors']==erasure['expected_erase_sectors']
-                    and hashlib.sha256(memory).hexdigest()==erasure['prepared_sha256'],
-                    'Incomplete synthetic erase evidence')
-            prepared[side]=memory
-        elif event.stage=='program':
-            require(side in prepared and side not in transfers, 'Program without modeled preparation or duplicate program')
-            r=replay(packages[side],partner=event.role=='partner',
-                     fault=fault if side==fault_side else None,
-                     fault_at=fault_at if side==fault_side else None,
-                     prepared_workspace=prepared[side])
-            transfers[side]=r
-            if not (r.get('replay_complete') is True and
-                    r.get('simulated_readback_verified') is True and
-                    r.get('route')==event.role and
-                    r.get('confirmed_pages')==r.get('expected_pages')==r.get('requests_attempted')==expected_pages[side] and
-                    r.get('automatic_retries')==0 and
-                    r.get('reconstructed_package_sha256')==hashes[side]):
-                failure_stage=dict(side=side,stage=event.stage)
-                error=r.get('error') or 'Program replay evidence mismatch'
-                tx.cancel('fota_fail')
-                break
-            evidence[side]=r['reconstructed_package_sha256']
-        elif event.stage=='check_integrity':
-            # Do not manufacture an integrity confirmation from the expected
-            # manifest. It must be derived from successful replay/readback.
-            event=replace(event,package_sha256=evidence.get(side))
-        if not tx.accept(event):
-            failure_stage=dict(side=side,stage=event.stage)
-            error=tx.report()['terminal_reason']
-            break
+            if journal is not None:
+                journal.confirm(event)
+        if journal is not None and tx.failed is not None:
+            journal.abort()
     report=tx.report()
     return dict(report,agent=agent,transfer_replays=transfers,
                 synthetic_workspace_comparisons=comparisons,synthetic_erase_replays=erase_replays,
