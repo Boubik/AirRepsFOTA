@@ -109,6 +109,8 @@ def build(archive,left,right):
                            simulated_padded_bytes=padded,sectors=padded//SECTOR,
                            pages_256=padded//256,capacity_after_padding=LENGTH-padded,
                            original_coverage_bytes=sum(len(b) for b in original[side].values()),
+                           candidate_first_sector_sha256=digest(data[:SECTOR]),
+                           erased_sector_sha256=digest(b'\xff'*SECTOR),
                            offline_page_roundtrip=[roundtrip(data),roundtrip(data,partner=True)],
                            offline_confirmation_replay=[replay(data),replay(data,partner=True)],
                            offline_workspace_scenarios=workspace_scenarios(data))

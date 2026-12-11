@@ -1,0 +1,132 @@
+"""Experimental legacy SHA256 query, limited to two fixed S505 sectors.
+
+Calibration uses already-backed-up bytes, read again via the verified storage
+read command. No arbitrary ranges, firmware programming or state changes.
+"""
+import asyncio
+import hashlib
+import logging
+from pathlib import Path
+import struct
+
+from airreps.airreps_fota import SERVICE, RX, TX, RaceFrames, require
+from airreps.range_backup import bind, check_block
+from airreps.sector_backup import read_pass
+from airreps.workspace_status import START, SECTOR, RELAY_ACK, workspace_record
+
+CALIBRATION = 0x15000
+HASH_ID = b'\x31\x04'
+BLANK_SHA = hashlib.sha256(b'\xff'*SECTOR).hexdigest()
+
+
+def request(records, address, *, partner=False):
+    workspace_record(records)
+    require(type(address) is int and address in (CALIBRATION,START),'Outside fixed hash samples')
+    payload=struct.pack('<BBBII',1,255,0,address,SECTOR)
+    inner=b'\x05\x5a'+struct.pack('<H',len(payload)+2)+HASH_ID+payload
+    return b'\x05\x5a'+struct.pack('<H',len(inner)+4)+b'\x01\x0d\x05\x07'+inner if partner else inner
+
+
+def decode(frame, address):
+    require(address in (CALIBRATION,START),'Outside fixed hash samples')
+    require(isinstance(frame,bytes) and len(frame)==50 and frame[:6]==bytes.fromhex('055d2e003104'),
+            'Invalid hash response header or length')
+    require(frame[6:10]==bytes((0,1,255,0)), 'Unexpected hash status/count/recipient/storage')
+    require(struct.unpack_from('<II',frame,10)==(address,SECTOR),'Hash response range mismatch')
+    return frame[18:].hex()
+
+
+async def read_hash(client, timeout, records, address, *, partner=False):
+    command=request(records,address,partner=partner)
+    service=client.services.get_service(SERVICE)
+    require(service is not None,'Missing RACE service')
+    rx,tx=service.get_characteristic(RX),service.get_characteristic(TX)
+    require(rx is not None and tx is not None and 'notify' in rx.properties and 'write' in tx.properties,
+            'Unexpected characteristics')
+    queue,assembler=asyncio.Queue(),RaceFrames()
+    def notify(_,data):
+        try:
+            for frame in assembler.feed(data):
+                queue.put_nowait(frame)
+        except ValueError as exc:
+            queue.put_nowait(exc)
+    async def receive():
+        outer_ack=inner_ack=False
+        while True:
+            frame=await queue.get()
+            if isinstance(frame,Exception):
+                raise frame
+            cid=frame[4:6]
+            if cid not in (HASH_ID,b'\x01\x0d'):
+                continue
+            if partner:
+                require(cid==b'\x01\x0d','Unexpected direct hash response')
+                if frame[1]==0x5b:
+                    require(frame==RELAY_ACK and not outer_ack,'Invalid or duplicate hash relay ACK')
+                    outer_ack=True
+                    continue
+                require(outer_ack and frame[:2]==b'\x05\x5d' and frame[4:8]==b'\x01\x0d\x05\x07',
+                        'Invalid hash relay envelope')
+                frame=frame[8:]
+                require(len(frame)>=6 and frame[0]==5 and len(frame)==4+int.from_bytes(frame[2:4],'little')
+                        and frame[4:6]==HASH_ID,'Invalid inner hash response')
+            else:
+                require(cid==HASH_ID,'Unexpected relay hash response')
+            if frame[1]==0x5b:
+                require(frame==bytes.fromhex('055b0300310400') and not inner_ack,'Invalid or duplicate hash ACK')
+                inner_ack=True
+                continue
+            return decode(frame,address)
+    await asyncio.wait_for(client.start_notify(rx,notify),timeout)
+    try:
+        if not client.is_connected:
+            raise ConnectionError('Disconnected before hash query')
+        await asyncio.wait_for(client.write_gatt_char(tx,command,response=True),timeout)
+        result=await asyncio.wait_for(receive(),timeout)
+    except BaseException:
+        if client.is_connected:
+            try:
+                await asyncio.wait_for(client.stop_notify(rx),5)
+            except Exception:
+                logging.warning('Hash notification cleanup failed; original error retained')
+        raise
+    else:
+        if not client.is_connected:
+            raise ConnectionError('Disconnected during hash query')
+        await asyncio.wait_for(client.stop_notify(rx),5)
+        return result
+
+
+async def sample(client, timeout, refs, initial, sides, root):
+    """Validate hash semantics on known content before sampling workspace."""
+    manifest=check_block(Path(root)/f'{CALIBRATION:06x}',CALIBRATION,refs)
+    require(set(sides)=={'left','right'} and set(initial[0])==set(sides),'Expected both physical sides')
+    for side in sides:
+        workspace_record(sides[side]['candidate_partitions'])
+    results={}
+    for i,side in enumerate(initial[0]):
+        partner=bool(i)
+        records=sides[side]['candidate_partitions']
+        require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed before hash calibration')
+        logging.info('Hash calibration: %s, backed-up sector %#x',side,CALIBRATION)
+        live=await read_pass(client,timeout,partner,addresses=tuple(range(CALIBRATION,CALIBRATION+SECTOR,256)),
+                             pilot=True,extended=True,chunk_pages=16,fast=True)
+        expected=manifest['sha256'][side]
+        require(hashlib.sha256(live).hexdigest()==expected,'Live calibration bytes differ from checkpoint')
+        require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after calibration read')
+        digest=await read_hash(client,timeout,records,CALIBRATION,partner=partner)
+        require(digest==expected,'Device hash differs from independently read sector')
+        require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after calibration hash')
+        logging.info('Hash calibration passed: %s; sampling workspace first sector twice',side)
+        first=await read_hash(client,timeout,records,START,partner=partner)
+        require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed between hash samples')
+        second=await read_hash(client,timeout,records,START,partner=partner)
+        require(first==second,'Workspace hash samples differ')
+        require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after workspace hash')
+        results[side]=dict(role='partner' if partner else 'agent',calibration_address=hex(CALIBRATION),
+                           calibration_matches_checkpoint_and_live_read=True,
+                           sampled_address=hex(START),sampled_length=SECTOR,
+                           workspace_sha256=first,repeat_matches=True,matches_erased_digest=first==BLANK_SHA)
+    return dict(sides=results,calibration_verified=True,route_binding_verified=False,
+                workspace_independent_readback_verified=False,workspace_complete=False,
+                resume_verified=False,flash_allowed=False)

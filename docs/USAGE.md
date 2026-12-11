@@ -208,3 +208,8 @@ The same fota-plan command includes offline_workspace_scenarios for each physica
 ### Transaction event guard (0.33.0)
 
 The offline fota-plan now includes offline_transaction_events per role assignment. It uses synthetic stage confirmations, package digest evidence and terminal cancellation events; the normal queue is tested against eight cancellation categories at each boundary. It is not a live transport implementation. No actual transaction or resume permission is implied.
+
+
+### Calibrated hash query (0.34.0)
+
+Optional read-only test: `python -m airreps fota-info --workspace-hash --reconnects 0`. Requires the existing verified 0x15000 checkpoint in --out. The experimental SHA256 query must agree with both the checkpoint and a live reread on each route before sampling the corresponding first workspace sector twice. The command may fail if legacy SHA256 requests are unsupported or calibration outside workspace is rejected. It sends no erase, programming or activation commands. Normal fota-info behavior is unchanged. Compare reported workspace_sha256 with candidate_first_sector_sha256 in fota-plan or erased_sector_sha256. One sector is not the complete workspace. Do not infer readiness or resume permission.

@@ -13,6 +13,7 @@ from airreps.guarded_backup import guard, readiness, recoverable
 from airreps.range_backup import bind, reference
 from airreps.telemetry import read_battery
 from airreps.workspace_status import read_status
+from airreps.workspace_hash import sample as sample_hash
 
 # Same-model SPP application trace, 2025-07-04. Exact destination response verified on S505 BLE.
 DEST_REQUEST = bytes.fromhex('055a0200000d')
@@ -87,7 +88,7 @@ def new_report():
                 fota_state_ready_verified=False, recovery_verified=False, flash_allowed=False)
 
 
-async def collect(client, timeout, refs, report, *, initial=None, workspace=False):
+async def collect(client, timeout, refs, report, *, initial=None, workspace=False, hash_root=None):
     report['phase'] = 'initial_binding'
     logging.info('Checking both live identities against the local backup')
     if initial is None:
@@ -127,15 +128,20 @@ async def collect(client, timeout, refs, report, *, initial=None, workspace=Fals
             logging.info('Reading experimental workspace erase status: %s',side)
             report['workspace_status'][side] = await read_status(client,timeout,report['sides'][side]['candidate_partitions'],partner=bool(i))
             require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed during workspace status')
+    if hash_root is not None:
+        report['phase'] = 'workspace_hash_calibration'
+        report['workspace_hash'] = await sample_hash(client,timeout,refs,initial,report['sides'],hash_root)
     report['phase'] = 'final_binding'
     require(await bind(client, timeout, refs, expected=initial) == initial,
             'Identity changed during FOTA information collection')
     report['battery']['route_binding_verified'] = True
+    if 'workspace_hash' in report:
+        report['workspace_hash']['route_binding_verified'] = True
     report.update(information_complete=True, reference_binding_verified=True, phase='complete')
     return report
 
 
-async def collect_with_reconnect(address, timeout, refs, report, reconnects=3, *, workspace=False):
+async def collect_with_reconnect(address, timeout, refs, report, reconnects=3, *, workspace=False, hash_root=None):
     require(0 <= reconnects <= 10, 'Invalid reconnect limit')
     failures = []
     for attempt in range(reconnects + 1):
@@ -146,7 +152,7 @@ async def collect_with_reconnect(address, timeout, refs, report, reconnects=3, *
             report['phase'] = 'readiness'
             ready = await readiness(client, reply_timeout, refs)
             initial = ((ready['agent'], ready['partner']), (ready['version'],)*2)
-            return await collect(client, reply_timeout, refs, report, initial=initial, **({'workspace':True} if workspace else {}))
+            return await collect(client, reply_timeout, refs, report, initial=initial, **({'workspace':True} if workspace else {}), **({'hash_root':hash_root} if hash_root is not None else {}))
         try:
             return await probe(address, timeout, 3, verifier=verify)
         except Exception as exc:
@@ -168,6 +174,7 @@ def main():
     p.add_argument('--reference', type=Path, default=Path('backups/identity-sector-01'))
     p.add_argument('--out', type=Path, default=Path('backups/range-pilot-01'), help='Existing backup directory for advisory lock only')
     p.add_argument('--workspace',action='store_true',help='Experimental read-only FOTA workspace bitmap from 2020 SDK')
+    p.add_argument('--workspace-hash', action='store_true', help='Experimental calibrated SHA256 query on two fixed sectors')
     p.add_argument('--timeout', type=float, default=15)
     p.add_argument('--reconnects', type=int, choices=range(11), default=3)
     a = p.parse_args()
@@ -182,7 +189,7 @@ def main():
         with guard(a.out):
             async def start():
                 address = await choose(a.address)
-                return await collect_with_reconnect(address, a.timeout, refs, report, a.reconnects, workspace=a.workspace)
+                return await collect_with_reconnect(address, a.timeout, refs, report, a.reconnects, workspace=a.workspace, hash_root=a.out if a.workspace_hash else None)
             asyncio.run(start())
     except KeyboardInterrupt:
         report['error'] = 'Cancelled'; status = 130
@@ -192,6 +199,8 @@ def main():
         report.update(information_complete=False, reference_binding_verified=False)
         if 'battery' in report:
             report['battery']['route_binding_verified'] = False
+        if 'workspace_hash' in report:
+            report['workspace_hash']['route_binding_verified'] = False
     print(json.dumps(report, indent=2))
     return status
 

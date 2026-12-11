@@ -1,0 +1,89 @@
+import hashlib
+import struct
+import unittest
+from unittest.mock import AsyncMock,patch
+
+from airreps.workspace_hash import CALIBRATION,START,SECTOR,BLANK_SHA,request,decode,read_hash,sample
+from airreps.workspace_status import RELAY_ACK
+from tests.test_fota_plan import RECORDS
+from tests.test_v03 import FakeClient
+
+def reply(address,digest):
+    return bytes.fromhex('055d2e0031040001ff00')+struct.pack('<II',address,SECTOR)+bytes.fromhex(digest)
+
+def wrap(frame):
+    return b'\x05\x5d'+struct.pack('<H',len(frame)+4)+b'\x01\x0d\x05\x07'+frame
+
+
+class HashTests(unittest.IsolatedAsyncioTestCase):
+    def test_request_exact_and_bounds(self):
+        self.assertEqual(request(RECORDS,START).hex(),'055a0d00310401ff000040240000100000')
+        self.assertEqual(request(RECORDS,START,partner=True).hex(),'055a1500010d0507055a0d00310401ff000040240000100000')
+        with self.assertRaises(ValueError): request(RECORDS,START+SECTOR)
+        with self.assertRaises(ValueError): request([],START)
+
+    def test_reply_strict(self):
+        r=reply(CALIBRATION,BLANK_SHA)
+        self.assertEqual(decode(r,CALIBRATION),BLANK_SHA)
+        for bad in (r[:-1],r+b'x',r[:6]+b'\xff'+r[7:]):
+            with self.assertRaises(ValueError): decode(bad,CALIBRATION)
+        with self.assertRaises(ValueError): decode(r,START)
+
+    async def test_direct_and_relay(self):
+        for partner in (False,True):
+            cmd=request(RECORDS,START,partner=partner)
+            r=reply(START,BLANK_SHA)
+            c=FakeClient({cmd:RELAY_ACK+wrap(r) if partner else r})
+            self.assertEqual(await read_hash(c,.5,RECORDS,START,partner=partner),BLANK_SHA)
+            self.assertEqual(c.writes,[cmd])
+            self.assertTrue(c.stopped)
+
+    async def test_wrong_route_and_missing_ack(self):
+        cmd=request(RECORDS,START,partner=True)
+        r=reply(START,BLANK_SHA)
+        for response in (r,wrap(r),RELAY_ACK+RELAY_ACK+wrap(r)):
+            c=FakeClient({cmd:response})
+            with self.assertRaises(ValueError): await read_hash(c,.5,RECORDS,START,partner=True)
+
+    async def test_calibration_and_repeated_sample(self):
+        initial=(('right','left'),('31.6.505.23',)*2)
+        sides={s:{'candidate_partitions':RECORDS} for s in initial[0]}
+        expected=hashlib.sha256(b'x'*SECTOR).hexdigest()
+        m={'sha256':{s:expected for s in sides}}
+        with patch('airreps.workspace_hash.check_block',return_value=m), \
+             patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)), \
+             patch('airreps.workspace_hash.read_pass',new=AsyncMock(return_value=b'x'*SECTOR)), \
+             patch('airreps.workspace_hash.read_hash',new=AsyncMock(side_effect=[expected,BLANK_SHA,BLANK_SHA]*2)) as h:
+            r=await sample(None,1,{},initial,sides,'backups')
+        self.assertTrue(r['calibration_verified'])
+        self.assertFalse(r['workspace_complete'])
+        self.assertFalse(r['flash_allowed'])
+        self.assertEqual(r['sides']['right']['role'],'agent')
+        self.assertEqual(r['sides']['left']['role'],'partner')
+        self.assertTrue(r['sides']['right']['matches_erased_digest'])
+        self.assertEqual(h.await_count,6)
+
+    async def test_calibration_mismatch_stops_before_workspace(self):
+        initial=(('right','left'),('31.6.505.23',)*2)
+        sides={s:{'candidate_partitions':RECORDS} for s in initial[0]}
+        m={'sha256':{s:hashlib.sha256(b'x'*SECTOR).hexdigest() for s in sides}}
+        with patch('airreps.workspace_hash.check_block',return_value=m), \
+             patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)), \
+             patch('airreps.workspace_hash.read_pass',new=AsyncMock(return_value=b'x'*SECTOR)), \
+             patch('airreps.workspace_hash.read_hash',new=AsyncMock(return_value=BLANK_SHA)) as h:
+            with self.assertRaisesRegex(ValueError,'Device hash differs'):
+                await sample(None,1,{},initial,sides,'backups')
+        self.assertEqual(h.await_count,1)
+
+    async def test_inconsistent_workspace_stops(self):
+        initial=(('right','left'),('31.6.505.23',)*2)
+        sides={s:{'candidate_partitions':RECORDS} for s in initial[0]}
+        expected=hashlib.sha256(b'x'*SECTOR).hexdigest()
+        m={'sha256':{s:expected for s in sides}}
+        with patch('airreps.workspace_hash.check_block',return_value=m), \
+             patch('airreps.workspace_hash.bind',new=AsyncMock(return_value=initial)), \
+             patch('airreps.workspace_hash.read_pass',new=AsyncMock(return_value=b'x'*SECTOR)), \
+             patch('airreps.workspace_hash.read_hash',new=AsyncMock(side_effect=[expected,BLANK_SHA,expected])) as h:
+            with self.assertRaisesRegex(ValueError,'samples differ'):
+                await sample(None,1,{},initial,sides,'backups')
+        self.assertEqual(h.await_count,3)

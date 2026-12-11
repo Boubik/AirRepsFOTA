@@ -2,6 +2,12 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.34.0
+
+- Add opt-in read-only calibrated workspace SHA256 sampling. Compare one backed-up sector with an independent live storage read and device-reported hash, then sample the first FOTA workspace sector twice per physical side.
+- Limit the experimental query to two fixed sectors, require known partition layout and repeated role binding. Report digest agreement without authorizing resume, writes or full workspace verification.
+- Include expected first-sector candidate and erased-sector digests in offline fota-plan. Seven regression tests.
+
 ## 0.33.0
 
 - Cross-check legacy transaction phases against supplied FlyCC 2.0.29 resources; record protected-code and download limitations.
