@@ -2,7 +2,33 @@
 import argparse
 import asyncio
 import sys
+import logging
 from dataclasses import dataclass
+
+
+def bluetooth_unavailable(exc):
+    """Typed Bleak adapter failures are terminal, not device link retries.
+
+    Older supported Bleak releases may lack this exception; do not classify
+    arbitrary strings as adapter failures.
+    """
+    try:
+        from bleak.exc import BleakBluetoothNotAvailableError
+    except ImportError:
+        return False
+    return isinstance(exc,BleakBluetoothNotAvailableError)
+
+
+def log_bluetooth_unavailable(exc):
+    reason=getattr(getattr(exc,'reason',None),'name',None)
+    if reason is None:
+        reason=next((getattr(arg,'name',None) for arg in exc.args
+                     if getattr(arg,'name',None)),None)
+    if reason=='POWERED_OFF':
+        logging.error('Bluetooth is turned off. Enable Bluetooth on this computer and rerun; no automatic retry.')
+    else:
+        logging.error('Bluetooth adapter unavailable (%s). Check adapter, Bluetooth settings and permissions; no automatic retry.',
+                      reason or 'unknown reason')
 
 
 @dataclass(frozen=True)
