@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.54.0
+
+- Add pinned BullSuper settings and filesystem research: constructor defaults, mode mapping, distinct Typical/SpecialUpgrade paths and direct partition-response callback. Compare retained S505 raw partition replies against the hypothetical SDK heuristic without inferring filesystem compatibility.
+- Identify NVKEY reclaim/write stages in BullSuper's information queue; do not port them to the read-only tool. Add bullsuper-settings, 16 method-body pins and seven regression tests. No live command changes or update permission.
+
 ## 0.53.0
 
 - Add pinned BullSuper factory evidence: SDK AB1562/AB1562E branches select AB1562FotaControl and Ex1562, with distinct BLE/SPP link parameters. No S505 chip-enum mapping is inferred.
