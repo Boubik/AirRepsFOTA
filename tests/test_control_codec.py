@@ -2,7 +2,7 @@ import hashlib
 import unittest
 
 from airreps.control_codec import PROFILE, FAULTS, request, decode_request, synthetic_response, confirmation, replay_control
-from airreps.integrated_replay import run
+from airreps.integrated_replay import run, validate_control_faults
 
 # Independent literal vectors transcribed from the DEX write calls.
 VECTORS={
@@ -81,3 +81,11 @@ class ControlCodecTests(unittest.TestCase):
             self.assertTrue(r['requires_reconciliation'])
             self.assertEqual(r['automatic_retries'],0)
             self.assertFalse(r['simulation_complete'])
+
+    def test_complete_control_fault_matrix(self):
+        result=validate_control_faults()
+        self.assertEqual(result['cases_checked'],200)
+        self.assertEqual(result['partial_commit_cases'],16)
+        self.assertTrue(result['exact_confirmed_prefix_checked'])
+        self.assertTrue(result['no_automatic_retry_or_resume'])
+        self.assertFalse(result['flash_allowed'])
