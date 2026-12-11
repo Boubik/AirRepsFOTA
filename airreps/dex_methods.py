@@ -4,6 +4,7 @@ Based on the AOSP DEX and Dalvik bytecode formats. This is a bounded
 instruction walker, not a verifier, decompiler, or runtime call graph.
 """
 import hashlib
+from functools import lru_cache
 import struct
 
 from airreps.airreps_fota import require
@@ -11,6 +12,9 @@ from airreps.apk_inventory import dex_classes, MARKERS
 
 MAX_METHODS=20000
 MAX_UNITS=2000000
+MAX_REFERENCES=100000
+MAX_SIGNATURE_CHARS=16384
+MAX_REPORT_CHARS=32*1024*1024
 
 # Instruction lengths in 16-bit code units, standard DEX 035–040 only.
 WIDTH={}
@@ -85,6 +89,7 @@ def methods(data):
             if b<128:
                 return value,pos
         raise ValueError('Invalid ULEB128')
+    @lru_cache(maxsize=4096)
     def string(i):
         require(i<ns,'Invalid string index')
         p=struct.unpack_from('<I',data,so+4*i)[0]
@@ -93,9 +98,11 @@ def methods(data):
         require(end!=-1,'Missing or oversized DEX string')
         # Preserve non-ASCII bytes losslessly for comparison, not Unicode decoding.
         return data[p:end].decode('ascii','backslashreplace')
+    @lru_cache(maxsize=4096)
     def typ(i):
         require(i<nt,'Invalid type index')
         return string(struct.unpack_from('<I',data,to+4*i)[0])
+    @lru_cache(maxsize=4096)
     def signature(i):
         require(i<nm,'Invalid method index')
         cls,proto,name=struct.unpack_from('<HHI',data,mo+8*i)
@@ -105,12 +112,16 @@ def methods(data):
         if params:
             require(params>=112 and params%4==0 and params+4<=len(data),'Invalid type list')
             count=struct.unpack_from('<I',data,params)[0]
-            require(count<=65535 and params+4+2*count<=len(data),'Invalid type list bounds')
+            require(count<=1024 and params+4+2*count<=len(data),'Invalid type list bounds')
             args=[typ(struct.unpack_from('<H',data,params+4+2*j)[0]) for j in range(count)]
-        return typ(cls)+'->'+string(name)+'('+''.join(args)+')'+typ(ret)
+        sig=typ(cls)+'->'+string(name)+'('+''.join(args)+')'+typ(ret)
+        require(len(sig)<=MAX_SIGNATURE_CHARS,'Method signature exceeds analysis limit')
+        return sig
     result=[]
     seen=set()
     total_units=0
+    total_references=0
+    report_chars=0
     for c in range(nc):
         cls,_,_,_,_,_,pos,_=struct.unpack_from('<8I',data,co+32*c)
         name=typ(cls)
@@ -141,6 +152,8 @@ def methods(data):
                 seen.add(idx)
                 require(len(result)<MAX_METHODS,'Selected method limit exceeded')
                 sig=signature(idx)
+                report_chars+=len(sig)
+                require(report_chars<=MAX_REPORT_CHARS,'Method report size limit exceeded')
                 item=dict(signature=sig,access_flags=access,code_present=bool(code_off),
                           instruction_sha256=None,code_units=0,invoke_references=[],
                           dynamic_invoke_sites=0)
@@ -154,8 +167,13 @@ def methods(data):
                     item.update(instruction_sha256=hashlib.sha256(code).hexdigest(),code_units=n)
                     for offset,op,target in walk(code):
                         if target is not None:
+                            total_references+=1
+                            require(total_references<=MAX_REFERENCES,'Invoke reference limit exceeded')
+                            target_sig=signature(target)
+                            report_chars+=len(target_sig)
+                            require(report_chars<=MAX_REPORT_CHARS,'Method report size limit exceeded')
                             item['invoke_references'].append(dict(code_unit_offset=offset,
-                                opcode=f'0x{op:02x}',target=signature(target)))
+                                opcode=f'0x{op:02x}',target=target_sig))
                         elif op in (0xfc,0xfd):
                             item['dynamic_invoke_sites']+=1
                 result.append(item)
