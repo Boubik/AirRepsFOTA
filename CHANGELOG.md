@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.41.0
+
+- Connect validated retained synthetic journals to reconciliation, bind previous reports to both physical package hashes, and distinguish a next unconfirmed stage from a recorded stage begin. Never resume or infer actual device state.
+- Expose retained journal head SHA-256 and optional independently supplied expected head; read back nominal fota-plan journals and cross-check their confirmed history. Seven regression tests include 240 retained-prefix/role combinations and valid suffix removal with an external head. No authentication, live recovery or writes.
+
 ## 0.40.0
 
 - Add an optional private append-only synthetic stage journal with exclusive creation, per-record SHA-256 chaining and fsync. Record stage start before replay and confirmation only after acceptance; offline inspection reconstructs confirmed history and ambiguous interruption, never resumes.
