@@ -17,7 +17,7 @@ from airreps import bullsuper_states as states
 from airreps import activation_model as activation
 from airreps import modern_control as modern
 from airreps import modern_response as responses
-from airreps import virtual_update
+from airreps import virtual_update, virtual_journal, virtual_recovery
 from airreps.firmware_check import check
 from airreps.firmware_diff import load_original
 from airreps.fota_codec import padded_package
@@ -435,27 +435,56 @@ def qualify_bundle(bundle,archive,left,right,checked):
                 upgrade_path_verified=False,recovery_verified=False,flash_allowed=False)
 
 
+def journaled_nominal_runs(packages,hashes,snapshots,root):
+    if root is not None:
+        root=Path(root)
+        root.mkdir(mode=0o700,exist_ok=False)
+    return [virtual_update.run(packages,hashes,snapshots,agent,commit=True,
+                journal_path=root/f'agent-{agent}.jsonl' if root is not None else None)
+            for agent in SIDES]
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--bundle',type=Path,help='Optional complete private diagnostic-bundle directory')
+    p.add_argument('--journal-dir',type=Path,help='New private directory for two nominal virtual journals')
+    p.add_argument('--expected-head',help='External head SHA-256 for journal inspection only')
     mode=p.add_mutually_exclusive_group()
     mode.add_argument('--self-test',action='store_true',help='Run synthetic matrix without any input files')
     mode.add_argument('--source-only',action='store_true',help='Verify exact BullSuper APK evidence without firmware or backup')
+    mode.add_argument('--inspect-journal',type=Path,help='Inspect a retained virtual exchange journal without resuming')
     for name in ('apk','archive','left','right'):
         p.add_argument(name,type=Path,nargs='?')
     a=p.parse_args()
     try:
         paths=(a.apk,a.archive,a.left,a.right)
+        if a.inspect_journal is not None:
+            require(all(x is None for x in paths) and a.bundle is None and a.journal_dir is None,
+                    'Journal inspection accepts no other files')
+            report=virtual_journal.inspect(a.inspect_journal,expected_head=a.expected_head)
+            print(json.dumps(report,indent=2))
+            return 1 if report['manual_review_required'] else 0
+        require(a.expected_head is None,'Expected head is for journal inspection only')
         if a.self_test:
-            require(all(x is None for x in paths) and a.bundle is None,'Self-test accepts no files')
+            require(all(x is None for x in paths) and a.bundle is None,'Self-test accepts no input files')
+            retained=None
+            if a.journal_dir is not None:
+                from airreps.workspace_status import SECTOR
+                packages={'left':b'L'*256,'right':b'R'*256}
+                hashes={s:virtual_update.sha(v) for s,v in packages.items()}
+                retained=journaled_nominal_runs(packages,hashes,{s:bytes(SECTOR) for s in SIDES},a.journal_dir)
+                require(all(r['virtual_commit_complete'] for r in retained),'Nominal journaled self-test failed')
             print(json.dumps(dict(exercise(),storage_fault_matrix=exercise_storage_faults(),
                                   activation_fault_matrix=activation.exercise(model),
                                   activation_source_observations=activation.observations(),
                                   modern_response_observations=responses.observations(),
-                                  virtual_transaction_matrix=virtual_update.exercise()),indent=2))
+                                  virtual_transaction_matrix=virtual_update.exercise(),
+                                  virtual_journal_matrix=virtual_journal.exercise(virtual_update.run),
+                                  virtual_recovery_matrix=virtual_recovery.exercise(virtual_update.run),
+                                  retained_virtual_nominal_runs=retained),indent=2))
             return 0
         if a.source_only:
-            require(a.apk is not None and all(x is None for x in paths[1:]) and a.bundle is None,
+            require(a.apk is not None and all(x is None for x in paths[1:]) and a.bundle is None and a.journal_dir is None,
                     'Source-only accepts exactly one APK and no bundle')
             print(json.dumps(verify_source_only(a.apk),indent=2))
             return 0
@@ -476,12 +505,13 @@ def main():
         hashes=checked['package_sha256']
         runs=[model(packages,hashes,agent) for agent in SIDES]
         require(all(r['synthetic_transfer_complete'] for r in runs),'Nominal synthetic model failed')
-        virtual_runs=[virtual_update.run(packages,hashes,
-                      {s:bytes((255,))*len(padded_package(packages[s])) for s in SIDES},agent,commit=True)
-                      for agent in SIDES]
+        virtual_runs=journaled_nominal_runs(packages,hashes,
+                      {s:bytes((255,))*len(padded_package(packages[s])) for s in SIDES},a.journal_dir)
         require(all(r['virtual_commit_complete'] for r in virtual_runs),'Virtual transaction failed')
         print(json.dumps(dict(source_check=evidence,target=checked['target'],
             virtual_transaction_matrix=virtual_update.exercise(),virtual_nominal_runs=virtual_runs,
+            virtual_journal_matrix=virtual_journal.exercise(virtual_update.run),
+            virtual_recovery_matrix=virtual_recovery.exercise(virtual_update.run),
             diagnostic_protocol_crosscheck=diagnostic_protocol_crosscheck(),
             storage_protocol_observations=storage_protocol_observations(),
             activation_source_observations=activation.observations(),
