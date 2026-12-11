@@ -50,7 +50,20 @@ def verify_methods(inventory, *, pins=PINS):
     return len(actual)
 
 
-def source_check(path, *, pins=PINS):
+def verify_offer_sites(inventory, expected):
+    actual={}
+    for m in inventory:
+        sig=m['signature']
+        if sig not in expected:
+            continue
+        require(sig not in actual,'Duplicate queue-constructor method')
+        actual[sig]=tuple(x['code_unit_offset'] for x in m['invoke_references']
+                          if x['target']=='Ljava/util/Queue;->offer(Ljava/lang/Object;)Z')
+    require(actual==expected,'Pinned Queue.offer sites differ')
+    return sum(map(len,actual.values()))
+
+
+def source_check(path, *, pins=PINS, offer_sites=None):
     with Path(path).open('rb') as f:
         raw=f.read(MAX_APK+1)
     require(0<len(raw)<=MAX_APK and hashlib.sha256(raw).hexdigest()==APK_SHA256,
@@ -62,8 +75,11 @@ def source_check(path, *, pins=PINS):
     found=[]
     for prefix in (SDK,FOTA):
         found.extend(methods(d,class_prefix=prefix)['methods'])
-    return dict(apk_sha256=APK_SHA256,dex_sha256=DEX_SHA256,
+    report=dict(apk_sha256=APK_SHA256,dex_sha256=DEX_SHA256,
                 matched_method_bodies=verify_methods(found,pins=pins),publisher_authenticity_verified=False)
+    if offer_sites is not None:
+        report['matched_queue_offer_sites']=verify_offer_sites(found,offer_sites)
+    return report
 
 
 def describe(chip,protocol,*,connector_available,chip_initialized):
