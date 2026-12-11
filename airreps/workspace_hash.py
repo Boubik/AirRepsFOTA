@@ -1,4 +1,4 @@
-"""Experimental legacy SHA256 query, limited to two fixed S505 sectors.
+"""Experimental legacy SHA256 query, limited to two fixed S505 addresses and 4/16 KiB lengths.
 
 Calibration uses already-backed-up bytes, read again via the verified storage
 read command. No arbitrary ranges, firmware programming or state changes.
@@ -18,27 +18,33 @@ from airreps.workspace_status import START, SECTOR, RELAY_ACK, workspace_record
 CALIBRATION = 0x15000
 HASH_ID = b'\x31\x04'
 BLANK_SHA = hashlib.sha256(b'\xff'*SECTOR).hexdigest()
+LARGE_SAMPLE = 4*SECTOR
 
 
-def request(records, address, *, partner=False):
+def validate_range(address,length):
+    require(type(address) is int and address in (CALIBRATION,START)
+            and type(length) is int and length in (SECTOR,LARGE_SAMPLE),'Outside fixed hash samples')
+
+
+def request(records, address, *, partner=False,length=SECTOR):
     workspace_record(records)
-    require(type(address) is int and address in (CALIBRATION,START),'Outside fixed hash samples')
-    payload=struct.pack('<BBBII',1,255,0,address,SECTOR)
+    validate_range(address,length)
+    payload=struct.pack('<BBBII',1,255,0,address,length)
     inner=b'\x05\x5a'+struct.pack('<H',len(payload)+2)+HASH_ID+payload
     return b'\x05\x5a'+struct.pack('<H',len(inner)+4)+b'\x01\x0d\x05\x07'+inner if partner else inner
 
 
-def decode(frame, address):
-    require(address in (CALIBRATION,START),'Outside fixed hash samples')
+def decode(frame, address, *, length=SECTOR):
+    validate_range(address,length)
     require(isinstance(frame,bytes) and len(frame)==50 and frame[:6]==bytes.fromhex('055d2e003104'),
             'Invalid hash response header or length')
     require(frame[6:10]==bytes((0,1,255,0)), 'Unexpected hash status/count/recipient/storage')
-    require(struct.unpack_from('<II',frame,10)==(address,SECTOR),'Hash response range mismatch')
+    require(struct.unpack_from('<II',frame,10)==(address,length),'Hash response range mismatch')
     return frame[18:].hex()
 
 
-async def read_hash(client, timeout, records, address, *, partner=False):
-    command=request(records,address,partner=partner)
+async def read_hash(client, timeout, records, address, *, partner=False,length=SECTOR):
+    command=request(records,address,partner=partner,length=length)
     service=client.services.get_service(SERVICE)
     require(service is not None,'Missing RACE service')
     rx,tx=service.get_characteristic(RX),service.get_characteristic(TX)
@@ -83,7 +89,7 @@ async def read_hash(client, timeout, records, address, *, partner=False):
                 require(frame==bytes.fromhex('055b0300310400') and not inner_ack,'Invalid or duplicate hash ACK')
                 inner_ack=True
                 continue
-            return decode(frame,address)
+            return decode(frame,address,length=length)
     route='Partner' if partner else 'Agent'
     phase='subscribe'
     logging.info('Workspace hash %s: subscribe, query 0x0431 at %#x (timeout %.1fs)',route,address,timeout)
@@ -116,41 +122,55 @@ async def read_hash(client, timeout, records, address, *, partner=False):
     return result
 
 
-async def sample(client, timeout, refs, initial, sides, root):
+async def sample(client, timeout, refs, initial, sides, root, *, length=SECTOR):
     """Validate hash semantics on known content before sampling workspace."""
+    validate_range(CALIBRATION,length)
     manifest=check_block(Path(root)/f'{CALIBRATION:06x}',CALIBRATION,refs)
+    expected_hashes=dict(manifest['sha256'])
+    if length==LARGE_SAMPLE:
+        data={'left':bytearray(),'right':bytearray()}
+        for address in range(CALIBRATION,CALIBRATION+length,SECTOR):
+            block=Path(root)/f'{address:06x}'
+            checked=check_block(block,address,refs)
+            for side in data:
+                raw=(block/f'{side}.bin').read_bytes()
+                require(len(raw)==SECTOR and hashlib.sha256(raw).hexdigest()==checked['sha256'][side], 'Calibration checkpoint changed')
+                data[side].extend(raw)
+        expected_hashes={side:hashlib.sha256(raw).hexdigest() for side,raw in data.items()}
+    blank_sha=hashlib.sha256(b'\xff'*length).hexdigest()
+    hash_options={} if length==SECTOR else {'length':length}
     require(set(sides)=={'left','right'} and set(initial[0])==set(sides),'Expected both physical sides')
     for side in sides:
         workspace_record(sides[side]['candidate_partitions'])
     results={}
-    logging.info('Hash experiment: 6 queries total (calibration + two workspace samples per side), with identity checks')
+    logging.info('Hash experiment: 6 queries total, %d bytes each (calibration + two workspace samples per side), with identity checks',length)
     for i,side in enumerate(initial[0]):
         partner=bool(i)
         records=sides[side]['candidate_partitions']
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed before hash calibration')
-        logging.info('Hash calibration: %s, backed-up sector %#x',side,CALIBRATION)
-        live=await read_pass(client,timeout,partner,addresses=tuple(range(CALIBRATION,CALIBRATION+SECTOR,256)),
+        logging.info('Hash calibration: %s, backed-up range %#x',side,CALIBRATION)
+        live=await read_pass(client,timeout,partner,addresses=tuple(range(CALIBRATION,CALIBRATION+length,256)),
                              pilot=True,extended=True,chunk_pages=16,fast=True)
-        expected=manifest['sha256'][side]
+        expected=expected_hashes[side]
         require(hashlib.sha256(live).hexdigest()==expected,'Live calibration bytes differ from checkpoint')
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after calibration read')
         logging.info('Hash %d/6: %s calibration SHA-256',3*i+1,side)
-        digest=await read_hash(client,timeout,records,CALIBRATION,partner=partner)
+        digest=await read_hash(client,timeout,records,CALIBRATION,partner=partner,**hash_options)
         require(digest==expected,'Device hash differs from independently read sector')
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after calibration hash')
-        logging.info('Hash calibration passed: %s; sampling workspace first sector twice',side)
+        logging.info('Hash calibration passed: %s; sampling fixed workspace range twice',side)
         logging.info('Hash %d/6: %s workspace sample 1/2',3*i+2,side)
-        first=await read_hash(client,timeout,records,START,partner=partner)
+        first=await read_hash(client,timeout,records,START,partner=partner,**hash_options)
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed between hash samples')
         logging.info('Hash %d/6: %s workspace sample 2/2',3*i+3,side)
-        second=await read_hash(client,timeout,records,START,partner=partner)
+        second=await read_hash(client,timeout,records,START,partner=partner,**hash_options)
         require(first==second,'Workspace hash samples differ')
         logging.info('Hash %d/6: both samples match for %s; verifying identity',3*i+3,side)
         require(await bind(client,timeout,refs,expected=initial)==initial,'Identity changed after workspace hash')
         results[side]=dict(role='partner' if partner else 'agent',calibration_address=hex(CALIBRATION),
                            calibration_matches_checkpoint_and_live_read=True,
-                           sampled_address=hex(START),sampled_length=SECTOR,
-                           workspace_sha256=first,repeat_matches=True,matches_erased_digest=first==BLANK_SHA)
+                           sampled_address=hex(START),sampled_length=length,
+                           workspace_sha256=first,repeat_matches=True,matches_erased_digest=first==blank_sha)
     logging.info('Hash 6/6: both calibrations and repeated samples verified; final pair binding still required')
     return dict(sides=results,calibration_verified=True,route_binding_verified=False,
                 workspace_independent_readback_verified=False,workspace_complete=False,
