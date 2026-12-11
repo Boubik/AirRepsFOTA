@@ -45,6 +45,18 @@ FS_A=tuple(zip((0x0b,0x58,0x5d,0x62,0x67,0x6c,0x71,0x7d),
 FS_P=tuple(zip((0x07,0x15,0x62,0x67,0x6c,0x71,0x76,0x7b,0x87),
  ('available_destinations','query_partition','fota_start','erase_status','compare_partition','unlock',
   'erase','program','compare_filesystem')))
+OFFER_SITES={
+ B+'configAgentReady()V':tuple(x[0] for x in READY_A),
+ B+'configPartnerReady()V':tuple(x[0] for x in READY_P),
+ B+'configUpdateAgentFotaPartitionStages(Z)V':tuple(x[0] for x in TRANSFER_A),
+ B+'configUpdatePartnerFotaPartitionStages()V':tuple(x[0] for x in TRANSFER_P),
+ B+'configUpdateAgentFileSystemStages()V':tuple(x[0] for x in FS_A),
+ B+'configUpdatePartnerFileSystemStages()V':tuple(x[0] for x in FS_P),
+ B+'startUpdateDualFotaPartition(Ljava/lang/String;Ljava/lang/String;)V':(0x5e,0x68),
+ B+'startUpdateDualFileSystemPartition(Ljava/lang/String;Z)V':(0x3e,0x48,0x59,0x63),
+ B+'startTwsCommit()V':(0x17,0x21,0x2b,0x35,0x3f,0x49),
+ B+'startTwsReset()V':(0x17,0x21,0x2b,0x35,0x3f,0x49),
+}
 PHASES=('transfer','filesystem','commit','reset')
 # These classifications are conservative project policy, not vendor proofs.
 READ_STAGES=frozenset(('battery','available_destinations','query_partition','query_state',
@@ -141,7 +153,7 @@ def main():
     p.add_argument('apk',type=Path)
     a=p.parse_args()
     try:
-        evidence=source_check(a.apk,pins=PINS)
+        evidence=source_check(a.apk,pins=PINS,offer_sites=OFFER_SITES)
         print(json.dumps(dict(scope='static_bullsuper_nominal_queue_research',
             source_check=evidence,
             phases={phase:{'active':queue(phase,'left'),'background':queue(phase,'left',background=True)}
