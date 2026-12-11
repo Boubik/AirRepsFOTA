@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.8
+
+- Add `--workspace-map-batch 1..6` for read-only digest map observation across short sessions. Preserve each window only after two matching hashes and post-sample identity binding in a private atomic, checksummed local checkpoint under the selected backup directory. Recalibrate both sides and recheck the first window anchors each session; bind persisted observations to identity, firmware, state and layout, allow current roles to swap. Interleave sides. Historical coverage is explicitly not an atomic or fresh snapshot, authenticated checkpoint or transaction resume. Three mock tests cover complete batched coverage, role swap, interrupted binding, profile/anchor changes and checkpoint corruption.
+- Hardware 0.67.7 completed 64 KiB calibration and repeat samples on both sides. Two full map attempts disconnected after 157 and 158 seconds of BLE connection, with 17 and 18 additional windows confirmed respectively. No new wire commands or expanded addresses.
+
 ## 0.67.7
 
 - Add fixed 64 KiB calibration (`fota-info --workspace-hash-64k`) and optional full-workspace digest map (`--workspace-hash-map`). The latter requires same-session 64 KiB calibration on both sides, covers the exact reported partition with 28 bounded 64 KiB windows per side (overlapping final window), repeats every digest and binds identities before, between and after additional samples. No arbitrary ranges, storage read expansion or firmware mutations. Map requires zero reconnects and remains digest evidence, not a backup, independent raw readback or atomic snapshot. Two new regression tests and expanded policy checks.
