@@ -283,7 +283,8 @@ async def session(client, names, reply_timeout):
         for name in names:
             command=QUERIES[name] # fixed read-only allowlist, no arbitrary packets
             if not client.is_connected: raise ConnectionError(f'Disconnected before diagnostic {name}')
-            log.info('Sending %s diagnostic query: %s',name,command.hex())
+            log.info('Sending %s diagnostic query (timeout %.1fs)',name,reply_timeout)
+            log.debug('TX %s: %s',name,command.hex())
             try:
                 check_boundary()
                 async def exchange():
@@ -309,6 +310,7 @@ async def session(client, names, reply_timeout):
                         check_boundary()
                         return result
                 results[name]=await asyncio.wait_for(exchange(),timeout=reply_timeout)
+                log.info('Received and decoded %s diagnostic reply',name)
                 if name=='identity_partner':
                     require(results['identity']['side'] != results[name]['side'],'Agent and partner report same side')
             except (TimeoutError,ValueError) as exc:
@@ -316,6 +318,7 @@ async def session(client, names, reply_timeout):
                 if name=='build': raise RuntimeError(f'Build reply failed: {type(exc).__name__}: {exc}') from exc
                 results[name]={'error':f'{type(exc).__name__}: {exc}'}
                 if isinstance(exc, RelayRejectedFF):
+                    log.info('Partner relay rejected; keep both buds awake, case open and audio connected; no further queries in this session')
                     # Retry is allowed only for a clean, unambiguous NACK.
                     try:
                         check_boundary()
@@ -368,7 +371,7 @@ async def probe(address, scan_timeout=5, connect_timeout=30, reply_timeout=20, a
     for attempt in range(attempts):
         stage='scan'; connected=False
         try:
-            log.info('Attempt %d/%d: scanning %.1fs',attempt+1,attempts,scan_timeout)
+            log.info('Attempt %d/%d: scanning %.1fs; keep both buds in open case',attempt+1,attempts,scan_timeout)
             devices=await BleakScanner.discover(timeout=scan_timeout)
             device=next((d for d in devices if d.address.casefold()==address.casefold()),None)
             require(device is not None,'Target UUID not found; keep audio connected to macOS')
@@ -376,7 +379,7 @@ async def probe(address, scan_timeout=5, connect_timeout=30, reply_timeout=20, a
             stage='connect / GATT discovery'
             # Alternate full and UUID-scoped discovery. Never retry after a command was sent.
             kwargs={'services':[SERVICE]} if attempt%2 else {}
-            log.info('Connecting; discovery mode=%s', 'RACE only' if kwargs else 'full')
+            log.info('Connecting; discovery mode=%s, timeout %.1fs', 'RACE only' if kwargs else 'full',connect_timeout)
             async with BleakClient(device,timeout=connect_timeout,**kwargs) as client:
                 connected=True
                 log.info('GATT ready')
@@ -406,7 +409,7 @@ def main():
     group=probe_parser.add_mutually_exclusive_group()
     group.add_argument('--inventory',action='store_true',help='Legacy diagnostic queries')
     group.add_argument('--tws',action='store_true',help='Experimental read-only TWS queries, based on public same-model SPP trace')
-    probe_parser.add_argument('--debug',action='store_true')
+    probe_parser.add_argument('--debug','--verbose',action='store_true',help='Detailed BLE and raw packet logging')
     a=p.parse_args()
     logging.basicConfig(level=logging.DEBUG if getattr(a,'debug',False) else logging.INFO, format='%(levelname)s %(name)s: %(message)s')
     try:
