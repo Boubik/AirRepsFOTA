@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 from unittest.mock import patch
-from airreps.ex1562_lab import model,exercise,merged_pins,main,diagnostic_protocol_crosscheck
+from airreps.ex1562_lab import model,exercise,merged_pins,main,diagnostic_protocol_crosscheck,exercise_storage_faults,storage_protocol_observations
 from airreps.bullsuper_queue import queue
 
 PACKAGES={'left':b'A'*4096+b'B'*512,'right':b'C'*4096+b'D'*512}
@@ -75,7 +75,7 @@ class Ex1562LabTests(unittest.TestCase):
                                          flash_allowed=False))
 
     def test_union_pins(self):
-        self.assertEqual(len(merged_pins()),60)
+        self.assertEqual(len(merged_pins()),77)
         with patch('airreps.ex1562_lab.settings.PINS',
                    {next(iter(merged_pins())):'0'*64}):
             with self.assertRaisesRegex(ValueError,'Conflicting'):
@@ -89,6 +89,35 @@ class Ex1562LabTests(unittest.TestCase):
         self.assertTrue(all(x['existing_direct_request_consistent'] and x['existing_relay_command_id_consistent'] for x in r['rows']))
         for flag in ('sdk_relay_wrapper_serialization_verified','sdk_response_parser_equivalence_verified','modern_integrity_profile_verified','modern_program_profile_verified','flash_allowed'):
             self.assertFalse(r[flag])
+
+    def test_storage_evidence_is_not_wire_qualification(self):
+        r=storage_protocol_observations()
+        self.assertEqual(r['source_method_pins'],17)
+        self.assertEqual(r['page_program']['sdk_status_values_marked_success'],['0x00','0xd0','0xd1'])
+        self.assertFalse(r['page_program']['sdk_success_proves_data_written'])
+        self.assertFalse(r['integrity']['host_readback_comparison_in_stage_observed'])
+        self.assertFalse(r['modern_program_profile_verified'])
+        self.assertFalse(r['modern_integrity_profile_verified'])
+        self.assertFalse(r['flash_allowed'])
+
+    def test_all_storage_faults(self):
+        self.assertEqual(exercise_storage_faults(),
+                         dict(cases=104,stopped=104,automatic_retries=0,flash_allowed=False))
+
+    def test_sdk_status_exceptions_remain_rejected_in_legacy_model(self):
+        from airreps.fota_replay import synthetic_reply,confirmation
+        from airreps.workspace_status import START
+        for status in (0xd0,0xd1):
+            for partner in (False,True):
+                with self.assertRaises(ValueError):
+                    confirmation(synthetic_reply(START,partner=partner,status=status),START,partner=partner)
+
+    def test_erase_and_program_fault_exclusivity(self):
+        with self.assertRaises(ValueError):
+            model(PACKAGES,HASHES,'left',program_fault_side='left',
+                  erase_fault_side='right',erase_fault='lost_before_apply')
+        with self.assertRaises(ValueError):
+            model(PACKAGES,HASHES,'left',program_fault='wrong_route')
 
     def test_self_test_cli_never_loads_apk(self):
         with patch('sys.argv',['ex1562-lab','--self-test']),patch('builtins.print'),patch(
