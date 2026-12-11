@@ -2,6 +2,7 @@ import copy
 import os
 import unittest
 from pathlib import Path
+from tests.firmware_fixtures import firmware_fixture
 from unittest.mock import patch
 
 from airreps.airreps_fota import TWS_SEQUENCE, decode_query
@@ -57,9 +58,8 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse(r['flash_allowed'])
 
     def test_real_packages(self):
-        root=Path(os.environ.get('FOTA_FIXTURES','fixtures'))
         for version in ('153','190'):
-            paths=[next(root.rglob(f'*{version}_{side}_FotaPackage.bin'),None) for side in ('left','right')]
+            paths=[firmware_fixture(version,side) for side in ('left','right')]
             if not all(paths): self.skipTest('Private packages unavailable')
             r=assess(snapshot(),*paths)
             for side,path in zip(('left','right'),paths):
