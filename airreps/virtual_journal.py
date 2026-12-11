@@ -163,7 +163,8 @@ class Journal:
                                    confirmed=report['confirmed_exchanges']))
 
 
-def inspect(path,*,expected_head=None):
+def inspect(path,*,expected_head=None,packages=None,snapshots=None):
+    require((packages is None)==(snapshots is None),'Provide both synthetic plan inputs or neither')
     with Path(path).open('rb') as f:
         raw=f.read(MAX_BYTES+1)
     require(0<len(raw)<=MAX_BYTES and raw.endswith(bytes((10,))),'Empty, oversized or torn virtual journal')
@@ -211,6 +212,15 @@ def inspect(path,*,expected_head=None):
     require(h is not None,'Missing header')
     require(expected_head is None or (digest_string(expected_head) and head==expected_head),
             'Virtual journal head differs from external expectation')
+    inputs_verified=False
+    if packages is not None:
+        require(set(packages)==set(snapshots)==set(SIDES),'Both synthetic plan inputs required')
+        require({s:sha(packages[s]) for s in SIDES}==h['package_sha256'] and
+                {s:sha(snapshots[s]) for s in SIDES}==h['snapshot_sha256'],
+                'Virtual journal input digest mismatch')
+        expected=plan(packages,snapshots,h['agent'],h['background'],h['commit_requested'],h['needs_filesystem'])
+        require(expected==h['plan'],'Virtual journal plan differs from supplied inputs')
+        inputs_verified=True
     state=('failed' if terminal['failed'] else 'complete') if terminal else (
         'interrupted_in_exchange' if pending else 'interrupted_between_exchanges')
     return dict(scope=SCHEMA,agent=h['agent'],package_sha256=h['package_sha256'],
@@ -222,6 +232,7 @@ def inspect(path,*,expected_head=None):
                 commit_requested=h['commit_requested'],filesystem_blocks_commit=h['commit_requested'] and h['needs_filesystem'],
                 manual_review_required=state!='complete' or (h['commit_requested'] and h['needs_filesystem']),
                 automatic_retries=0,resume_allowed=False,
+                plan_matches_supplied_inputs=inputs_verified,
                 plan_source_authenticated=False,actual_device_verified=False,
                 activation_verified=False,recovery_verified=False,flash_allowed=False)
 
