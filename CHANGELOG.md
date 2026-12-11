@@ -2,6 +2,11 @@
 
 Development previews only. No version listed here implements a verified firmware update or recovery path. Versions are project versions, not earbud firmware versions. Dates for public commits are UTC.
 
+## 0.67.7
+
+- Add fixed 64 KiB calibration (`fota-info --workspace-hash-64k`) and optional full-workspace digest map (`--workspace-hash-map`). The latter requires same-session 64 KiB calibration on both sides, covers the exact reported partition with 28 bounded 64 KiB windows per side (overlapping final window), repeats every digest and binds identities before, between and after additional samples. No arbitrary ranges, storage read expansion or firmware mutations. Map requires zero reconnects and remains digest evidence, not a backup, independent raw readback or atomic snapshot. Two new regression tests and expanded policy checks.
+- Hardware 0.67.6 completed both 16 KiB calibrations, repeated first-four-sector workspace hashes equal to FF and final reference binding, without post-connect reconnects.
+
 ## 0.67.6
 
 - Add explicit `fota-info --workspace-hash-range` for fixed 16 KiB samples at 0x15000 and 0x244000. Validate four local checkpoints and compare concatenated bytes against a fresh read and device SHA-256 before sampling workspace twice per side. Preserve all pair bindings, exact response range validation and fixed outbound policy; all other addresses and lengths remain prohibited. Two new tests plus expanded policy tests.
