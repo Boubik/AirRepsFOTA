@@ -179,3 +179,16 @@ python -m airreps ex1562-lab BullSuper.apk ORIGINAL_ARCHIVE.zip LEFT_153.bin RIG
 Expected: complete source check, candidate and archive coverage checks, synthetic nominal completion and no observation blockers. Paired FOTA state/layout disagreement is now an observation blocker. Even a successful result has flash_allowed=false, and does not establish snapshot freshness, physical power, vendor authenticity, actual update compatibility or recovery. Optional original-section re-observation and separate experimental workspace queries are not prerequisites for this first regression. Preserve local raw evidence; share only the relevant error and redacted summary unless further raw analysis is required.
 
 **D — Stop here.** An actual update or restore is not part of this release. The missing evidence is a matching S505 update trace/verified protocol semantics (including filesystem and activation), and an independent demonstrated recovery path. A read-only regression alone does not remove these blockers.
+
+
+## 0.67.1 convenient staged runner
+
+From the repository root with the existing Python environment active:
+
+```sh
+bash scripts/first-regression.sh offline run-0671 [BullSuper.apk]
+bash scripts/first-regression.sh hardware run-0671 ADDRESS REFERENCE BACKUP_DIR
+bash scripts/first-regression.sh qualify run-0671 BullSuper.apk ORIGINAL.zip LEFT.bin RIGHT.bin
+```
+
+Square brackets indicate the optional offline APK argument; omit brackets in an actual command. Use the same new run directory throughout. If the APK is missing, the offline stage can run without it; qualification requires the exact pinned APK and all private input files. Each stage captures stdout and stderr separately and creates an `ok` marker only on successful exit of every command in that stage. This is a convenience runner, not an evidence authenticator: existing markers are not proof of actual device state. Do not manually fabricate them. A failed stage stops before subsequent commands; use a new run directory for a deliberate fresh run after review. The hardware phase runs the existing check-only backup with no reconnects and a three-cycle diagnostic bundle, not a full backup or update. Keep all logs private and share only necessary redacted output. No automatic upload, reset or recovery.
