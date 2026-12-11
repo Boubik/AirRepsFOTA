@@ -17,6 +17,8 @@ COMMANDS = {
     'diagnostic-bundle': ('diagnostic_bundle', 'Capture a private single-session diagnostic bundle'),
     'diagnostic-inspect': ('diagnostic_compare', 'Validate a retained diagnostic bundle offline'),
     'diagnostic-compare': ('diagnostic_compare', 'Compare two retained diagnostic bundles offline'),
+    'race-catalog': ('race_catalog', 'List known RACE command families and evidence'),
+    'race-capture': ('race_capture', 'Analyze captured RACE payload chunks offline'),
     'link-check': ('link_check', 'Observe bounded read-only BLE link cycles'),
     'combined-preflight': ('combined_preflight', 'Cross-check diagnostics, firmware and archive offline'),
     'fota-info': ('fota_info', 'Read FOTA information and experimental TWS/battery telemetry'),
